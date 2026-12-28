@@ -13,8 +13,8 @@
 #include <sys/time.h>
 #include "copyright.h"
 
-#ifdef LTD_STATS
 #include "packed.h"
+#ifdef LTD_STATS
 #include "ltd_stats.h"
 #endif
 
