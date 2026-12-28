@@ -5,6 +5,9 @@
    Sockets are given small file descriptors, as on Unix, so that read(),
    write(), close(), dup2() and select() work on them.
 
+   There is no fork().  Where the server uses it, _WIN32 selects a call of
+   win32_spawn() or win32_thread() instead.
+
    What is not ported yet prints "not implemented on Windows yet" and
    fails; see win32/process.c for the list. */
 #ifndef WIN32_COMPAT_H
@@ -84,6 +87,9 @@ int closedir(DIR *dir);
 
 int win32_open(const char *name, int flags, ...);
 int win32_access(const char *name, int mode);
+int win32_stat(const char *name, struct stat *buf);
+int win32_fstat(int fd, struct stat *buf);
+int win32_setvbuf(FILE *file, char *buf, int mode, size_t size);
 int win32_rename(const char *from, const char *to);
 int link(const char *from, const char *to);
 int flock(int fd, int operation);
@@ -158,7 +164,7 @@ int semget(key_t key, int count, int flags);
 int semop(int id, struct sembuf *ops, size_t count);
 int semctl(int id, int number, int command, ...);
 
-/* ---- time, processes and signals, win32/process.c */
+/* ---- signals and the interval timer, win32/signals.c */
 
 #define SIGHUP 1
 #define SIGQUIT 3
@@ -201,7 +207,8 @@ struct itimerval { struct timeval it_interval, it_value; };
 #define ITIMER_REAL 0
 int setitimer(int which, const struct itimerval *new, struct itimerval *old);
 
-/* no children yet, as there is no fork() */
+/* ---- time and processes, win32/process.c and win32/spawn.c */
+
 struct rusage { int unused; };
 #define WNOHANG 1
 #define WUNTRACED 2
@@ -213,9 +220,19 @@ struct rusage { int unused; };
 #define WTERMSIG(status) ((status) & 0x7f)
 #define WIFCONTINUED(status) ((status) == 0xffff)
 
+/* Start a program with our descriptors 0 to 2, and no others; the
+   arguments end with a NULL.  Returns the process id, or -1. */
+pid_t win32_spawn(int flags, const char *path, char *const argv[]);
+pid_t win32_spawnl(int flags, const char *path, ...);
+#define WIN32_SEARCH 1          /* look for it in the PATH, as execlp() does */
+#define WIN32_QUIET 2           /* give it the null device for all three */
+
+/* Call a function in a new thread.  Returns a number that is not the id of
+   a process but can be given to waitpid(), or -1. */
+pid_t win32_thread(int (*function)(void *), void *arg);
+
 pid_t fork(void);
 #define vfork() fork()
-pid_t win32_wait(void);
 pid_t waitpid(pid_t pid, int *status, int options);
 pid_t wait3(int *status, int options, struct rusage *usage);
 int win32_exec(const char *path);
@@ -238,6 +255,9 @@ char *crypt(const char *password, const char *salt);
 #define open(...) win32_open(__VA_ARGS__)
 #define access(name, mode) win32_access(name, mode)
 #define rename(from, to) win32_rename(from, to)
+#define stat(name, buf) win32_stat(name, buf)
+#define fstat(fd, buf) win32_fstat(fd, buf)
+#define setvbuf(file, buf, mode, size) win32_setvbuf(file, buf, mode, size)
 #define read(fd, buf, size) win32_read(fd, buf, size)
 #define write(fd, buf, size) win32_write(fd, buf, size)
 #define close(fd) win32_close(fd)
@@ -270,7 +290,7 @@ char *crypt(const char *password, const char *salt);
 #define gethostname(name, size) win32_gethostname(name, size)
 
 #define signal(signum, handler) win32_signal(signum, handler)
-#define wait(status) win32_wait()
+#define wait(status) waitpid(-1, status, 0)
 #define execl(path, ...) win32_exec(path)
 #define execlp(path, ...) win32_exec(path)
 #define execv(path, argv) win32_exec(path)

@@ -31,7 +31,48 @@ int win32_open(const char *name, int flags, ...)
     mode = va_arg(ap, int) & (_S_IREAD | _S_IWRITE);
     va_end(ap);
   }
+  if ((flags & _O_APPEND) && (flags & _O_WRONLY) && !(flags & _O_EXCL)) {
+    /* The C library moves to the end and then writes, but the processes of
+       a server share a log.  With only this access Windows does both at
+       once, as Unix does. */
+    HANDLE file = CreateFileA(name, FILE_APPEND_DATA | SYNCHRONIZE,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                              flags & _O_CREAT ? OPEN_ALWAYS : OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+      win32_set_errno();
+      return -1;
+    }
+    return _open_osfhandle((intptr_t) file, _O_BINARY);
+  }
   return _open(name, flags | _O_BINARY, mode);
+}
+
+/* The server asks about its programs by their names without .exe.
+
+   netrekd compares the device and file numbers of stat() and fstat(), to see
+   that a file it has open still has its name.  Windows does not remove the
+   name of an open file, so the answer is always yes, but the C library gives
+   the two different devices. */
+int win32_stat(const char *name, struct stat *buf)
+{
+  char with[MAX_PATH];
+  int status = stat(name, buf);
+
+  if (status != 0) {
+    snprintf(with, sizeof(with), "%s.exe", name);
+    status = stat(with, buf);
+  }
+  buf->st_dev = 0;
+  return status;
+}
+
+int win32_fstat(int fd, struct stat *buf)
+{
+  int status = fstat(fd, buf);
+
+  buf->st_dev = 0;
+  return status;
 }
 
 /* there is no execute permission to check */
@@ -182,6 +223,11 @@ ssize_t getline(char **line, size_t *size, FILE *file)
 }
 
 /* the C library treats line buffering as full buffering, so use none */
+int win32_setvbuf(FILE *file, char *buf, int mode, size_t size)
+{
+  return setvbuf(file, buf, mode == _IOLBF ? _IONBF : mode, size);
+}
+
 void setlinebuf(FILE *file)
 {
   setvbuf(file, NULL, _IONBF, 0);
