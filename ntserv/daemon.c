@@ -4544,10 +4544,16 @@ static void displayBest(FILE *conqfile, int team, int type)
 
 static void fork_robot(int robot)
 {
-#ifdef _WIN32
-   char *path = NULL, *name = NULL;
+   char *path, *name;
 
    switch (robot) {
+     case NO_ROBOT: return;
+#ifdef BASEPRACTICE
+     case BASEP_ROBOT: path = Basep; name = "basep"; break;
+#endif
+#ifdef NEWBIESERVER
+     case NEWBIE_ROBOT: path = Newbie; name = "newbie"; break;
+#endif
 #ifdef PRETSERVER
      case PRET_ROBOT: path = PreT; name = "pret"; break;
 #endif
@@ -4556,12 +4562,12 @@ static void fork_robot(int robot)
 #endif
      case PUCK_ROBOT: path = Puck; name = "puck"; break;
      case INL_ROBOT: path = Inl; name = "inl"; break;
+     default:
+       ERROR(1,("daemon: unknown robot: %d\n", robot ));
+       return;
    }
-   manager_pid = 0;
-   if (path == NULL) {
-      ERROR(1,("daemon: unknown robot: %d\n", robot ));
-      return;
-   }
+
+#ifdef _WIN32
    manager_pid = win32_spawnl(0, path, name, (char *) NULL);
    if (manager_pid == -1) {
       perror(path);
@@ -4569,42 +4575,8 @@ static void fork_robot(int robot)
 #else
    if ((manager_pid = fork()) == 0) {
       alarm_prevent_inheritance();
-      switch (robot) {
-        case NO_ROBOT: break;
-#ifdef BASEPRACTICE
-        case BASEP_ROBOT:
-                execl(Basep, "basep", (char *) NULL);
-                perror(Basep);
-                break;
-#endif
-#ifdef NEWBIESERVER
-        case NEWBIE_ROBOT:
-                execl(Newbie, "newbie", (char *) NULL);
-                perror(Newbie);
-                break;
-#endif
-#ifdef PRETSERVER
-        case PRET_ROBOT:
-                execl(PreT, "pret", (char *) NULL);
-                perror(PreT);
-                break;
-#endif
-#ifdef DOGFIGHT
-        case MARS_ROBOT:
-                execl(Mars, "mars", (char *) NULL);
-                perror(Mars);
-                break;
-#endif
-        case PUCK_ROBOT:
-                execl(Puck, "puck", (char *) NULL);
-                perror(Puck);
-                break;
-        case INL_ROBOT:
-                execl(Inl, "inl", (char *) NULL);
-                perror(Inl);
-                break;
-        default: ERROR(1,("daemon: unknown robot: %d\n", robot ));
-      }
+      execl(path, name, (char *) NULL);
+      perror(path);
       _exit(1);
 #endif
    } else {
