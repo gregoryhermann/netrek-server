@@ -44,10 +44,6 @@ netrek_define(SIZEOF_LONG ${SIZEOF_LONG})
 netrek_define(NEED_SYS_TIME_H 1)
 netrek_define(HAVE_USLEEP 1) # in win32/process.c
 
-# No gdbm, so search the player database without an index.  Provisional:
-# remove this line to use the index.
-string(REPLACE "#define PLAYER_INDEX" "#undef PLAYER_INDEX" config_text "${config_text}")
-
 foreach(dir BINDIR LIBDIR SYSCONFDIR LOCALSTATEDIR)
   string(REGEX REPLACE "#define[ \t]+${dir}[ \t]+[^\r\n]*\r?\n"
     "#define ${dir} \"${${dir}}\"\n" config_text "${config_text}")

@@ -8,11 +8,6 @@ INCLUDE_DIRECTORIES (
 ### Defines
 #ADD_DEFINITIONS ("-DFEATURE_PACKETS")
 
-### Libraries
-IF (HAVE_LIBCRYPT)
-	SET (CRYPT_LIBRARIES crypt)
-ENDIF (HAVE_LIBCRYPT)
-
 ### Equivalent to SRCS in Makefile.in
 SET (all_SOURCES
 	ban.c 
@@ -35,7 +30,6 @@ SET (all_SOURCES
 	nuke.c
 	metaget.c
 	update.c
-	sortdb.c
 	ntpasswd.c
 	setgame.c
 	setplanet.c
@@ -46,7 +40,6 @@ SET (all_SOURCES
 
 SET (TOOLS
 	cambot 
-	sortdb
 	mess
 	message
 	mergescores
@@ -100,7 +93,6 @@ FOREACH (tool ${TOOLS})
 	ADD_EXECUTABLE (${tool} ${tool}.c)
 	TARGET_LINK_LIBRARIES (${tool} 
 		netrek
-		${CRYPT_LIBRARIES}
 		${MATH_LIBRARIES}
 	)
 ENDFOREACH(tool)
@@ -118,7 +110,6 @@ ENDIF (NOT WIN32)
 ADD_EXECUTABLE (ltd_dump_html ltd_dump_html.c)
 TARGET_LINK_LIBRARIES (ltd_dump_html
 	netrek
-	${CRYPT_LIBRARIES}
 )
 
 ### Not sure why it's called updated but build on update. :-(

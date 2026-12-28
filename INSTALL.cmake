@@ -7,7 +7,6 @@ Summary
 
 		cmake
 		build-essential
-		libgdbm-dev
 		libncurses5-dev
 		libglib1.2-dev
 		libgmp3-dev

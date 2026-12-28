@@ -11,9 +11,20 @@ INSTALL = @INSTALL@
 INSTALLPROG = @INSTALL_PROGRAM@
 INSTALLDATA = @INSTALL_DATA@
 
+#	the parts of SQLite and Argon2 that db.o needs
+
+SQLITE = ${srcdir}/../third_party/sqlite
+ARGON2 = ${srcdir}/../third_party/argon2
+SQLITE_FLAGS = -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION \
+	-DSQLITE_DEFAULT_FILE_PERMISSIONS=0600
+ARGON2_FLAGS = -DARGON2_NO_THREADS
+DB_OBJS = sqlite3.o argon2.o argon2_blake2b.o argon2_core.o \
+	argon2_encoding.o argon2_ref.o
+
 #	libnetrek object files
 
 L_OBJS = advertise.o alarm.o balance.o bans.o bay.o blog.o \
+	$(DB_OBJS) \
 	coup.o \
 	data.o db.o detonate.o distress.o draft.o \
 	enter.o \
@@ -24,7 +35,7 @@ L_OBJS = advertise.o alarm.o balance.o bans.o bay.o blog.o \
 	openmem.o orbit.o \
 	phaser.o ping.o planet.o plasma.o \
 	rsa_key.o reserved.o \
-	salt.o slotmaint.o sigpipe.o sintab.o smessage.o socket.o solicit.o \
+	slotmaint.o sigpipe.o sintab.o smessage.o socket.o solicit.o \
 	startrobot.o sturgeon.o sysdefaults.o \
 	torp.o transwarp.o \
 	util.o \
@@ -55,7 +66,7 @@ R_FILES =   ${srcdir}/cluecheck.c ${srcdir}/coup.c ${srcdir}/data.c \
             ${srcdir}/db.c \
             ${srcdir}/death.c ${srcdir}/detonate.c  ${srcdir}/enter.c \
 	    ${srcdir}/findslot.c  ${srcdir}/getentry.c \
-            ${srcdir}/getname.c  ${srcdir}/salt.c ${srcdir}/getship.c  ${srcdir}/input.c \
+            ${srcdir}/getname.c ${srcdir}/getship.c  ${srcdir}/input.c \
 	    ${srcdir}/interface.c  ${srcdir}/main.c  ${srcdir}/orbit.c \
             ${srcdir}/phaser.c  ${srcdir}/plasma.c \
 	    ${srcdir}/redraw.c  ${srcdir}/reserved.c  ${srcdir}/sintab.c \
@@ -73,7 +84,7 @@ SRC = 	    $(R_FILES)  data.h  defs.h planets.h  struct.h \
 
 LIBS = $(RSA_LIB) $(EXTRALIBS)
 
-INCS = $(RSA_INCS) $(EXTRAINCS) -I../include
+INCS = $(RSA_INCS) $(EXTRAINCS) -I../include -I$(SQLITE) -I$(ARGON2)/include
 
 CFLAGS = $(FLAGS) $(INCS)
 
@@ -83,7 +94,7 @@ LINTFLAGS = -habxc $(INCS)
 all: $(PMAKE) ntserv daemon
 
 ntserv: $(PMAKE) $(R_OBJS)
-	$(CC) $(CFLAGS) ${LDFLAGS} -o ntserv $(R_OBJS) $(LIBS) $(LIBCRYPT) -lgdbm
+	$(CC) $(CFLAGS) ${LDFLAGS} -o ntserv $(R_OBJS) $(LIBS)
 
 daemon: $(PMAKE) $(D_OBJS)
 	$(CC) $(CFLAGS) ${LDFLAGS} -o daemon $(D_OBJS) $(EXTRALIBS)
@@ -100,6 +111,24 @@ commands.o: $(PMAKE) ${srcdir}/commands.c
 
 db.o: $(PMAKE) db.c
 	$(CC) $(CFLAGS) $(DEP) -c db.c
+
+sqlite3.o: $(SQLITE)/sqlite3.c
+	$(CC) $(CFLAGS) $(SQLITE_FLAGS) -c $(SQLITE)/sqlite3.c -o $@
+
+argon2.o: $(ARGON2)/src/argon2.c
+	$(CC) $(CFLAGS) $(ARGON2_FLAGS) -c $(ARGON2)/src/argon2.c -o $@
+
+argon2_blake2b.o: $(ARGON2)/src/blake2/blake2b.c
+	$(CC) $(CFLAGS) $(ARGON2_FLAGS) -c $(ARGON2)/src/blake2/blake2b.c -o $@
+
+argon2_core.o: $(ARGON2)/src/core.c
+	$(CC) $(CFLAGS) $(ARGON2_FLAGS) -c $(ARGON2)/src/core.c -o $@
+
+argon2_encoding.o: $(ARGON2)/src/encoding.c
+	$(CC) $(CFLAGS) $(ARGON2_FLAGS) -c $(ARGON2)/src/encoding.c -o $@
+
+argon2_ref.o: $(ARGON2)/src/ref.c
+	$(CC) $(CFLAGS) $(ARGON2_FLAGS) -c $(ARGON2)/src/ref.c -o $@
 
 cflags:
 	echo "static char cflags[]=\"$(CFLAGS) $(LIBS)\";" >../cflags.h

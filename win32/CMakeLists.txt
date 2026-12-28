@@ -10,4 +10,4 @@ ADD_LIBRARY (win32compat STATIC
 
 # these files use the Windows functions, not the replacements
 TARGET_COMPILE_DEFINITIONS (win32compat PRIVATE WIN32_COMPAT_SOURCE)
-TARGET_LINK_LIBRARIES (win32compat ws2_32)
+TARGET_LINK_LIBRARIES (win32compat ws2_32 bcrypt)

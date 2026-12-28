@@ -41,7 +41,6 @@ set(common_SOURCES
 	findslot.c  
 	getentry.c 
 	getname.c  
-	salt.c 
 	getship.c 
 	input.c 
 	interface.c  
@@ -89,14 +88,6 @@ endif (WITH_FLAG_ANSIPEDANTIC)
 
 
 ### Libraries
-if (HAVE_LIBGDBM)
-    SET (GDBM_LIBRARIES gdbm)
-endif (HAVE_LIBGDBM)
-
-IF (HAVE_LIBCRYPT)
-	SET (CRYPT_LIBRARIES crypt)
-ENDIF (HAVE_LIBCRYPT)
-
 IF (HAVE_LIBRSA)
 	SET (RSA_LIBRARIES rsa-gmp)
 ENDIF (HAVE_LIBRSA)
@@ -146,7 +137,6 @@ ADD_LIBRARY (netrek STATIC
 	plasma.c 
 	${RSA_KEY}
 	reserved.c 
-	salt.c 
 	slotmaint.c
 	sigpipe.c 
 	sintab.c 
@@ -162,6 +152,7 @@ ADD_LIBRARY (netrek STATIC
 	warning.c
 )
 
+TARGET_LINK_LIBRARIES (netrek sqlite3 argon2)
 
 ### ntserv linker instructions
 ADD_EXECUTABLE (    
@@ -173,8 +164,6 @@ TARGET_LINK_LIBRARIES (
 	ntserv
 	netrek
 	${RSA_LIBRARIES}
-	${GDBM_LIBRARIES}
-	${CRYPT_LIBRARIES}
 	${MATH_LIBRARIES}
 )
 

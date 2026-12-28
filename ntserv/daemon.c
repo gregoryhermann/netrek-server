@@ -4073,20 +4073,11 @@ static void ghostmess(struct player *victim, char *reason)
 
 static void saveplayer(struct player *victim)
 {
-    int fd;
-
     if (victim->p_pos < 0) return;
     if (victim->p_stats.st_lastlogin == 0) return;
     if (victim->p_flags & PFROBOT) return;
 
-    fd = open(PlayerFile, O_WRONLY, 0644);
-    if (fd >= 0) {
-        lseek(fd, victim->p_pos * sizeof(struct statentry) +
-              offsetof(struct statentry, stats), SEEK_SET);
-        if (write(fd, (char *) &victim->p_stats, sizeof(struct stats)) == -1)
-            perror("saveplayer: write");
-        close(fd);
-    }
+    savestats_of(victim);
 }
 
 /* NBT 2/20/93 */

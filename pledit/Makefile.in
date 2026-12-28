@@ -15,7 +15,7 @@ INSTALLDATA = @INSTALL_DATA@
 SRCS	= ${srcdir}/main.c ${srcdir}/edit.c ${srcdir}/input.c
 OBJS	= main.o edit.o input.o ../ntserv/libnetrek.a
 HDRS	= ${srcdir}/pledit.h
-LIBS	= $(LIBCURSES) $(LIBTERMCAP) $(LIBCRYPT) $(EXTRALIBS)
+LIBS	= $(LIBCURSES) $(LIBTERMCAP) $(EXTRALIBS)
 PROGRAM	= pledit
 
 CFLAGS = $(FLAGS) $(EXTRAFLAGS) -I. -I../include

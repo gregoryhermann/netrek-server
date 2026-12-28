@@ -22,9 +22,8 @@
 int
 main(int argc, char **argv)
 {
-    struct statentry play_entry;
     const unsigned PASSWORD_START = 17;
-    const unsigned PASSWORD_LEN = sizeof (play_entry.password);
+    const unsigned PASSWORD_LEN = NAME_LEN;
     char buf[MAXBUFFER];
     unsigned killpass;
     int is_first_line = 1;

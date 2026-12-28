@@ -17,13 +17,12 @@
 #include "defs.h"
 #include "struct.h"
 #include "data.h"
+#include "proto.h"
 
 /* the numbers on a line start after the name, password and keymap */
 #define KEYMAP_END 130
 
 struct statentry play_entry;
-
-extern void getpath(void);
 
 static void usage(void);
 
@@ -211,7 +210,8 @@ static void load_numbers(char *numbers)
 /* ARGSUSED */
 int main(int argc, char **argv)
 {
-    int fd;
+    int fd, count = 0;
+    struct statentry *list = NULL;
     char *buf = NULL;
     size_t size = 0;
     ssize_t len;
@@ -236,24 +236,6 @@ int main(int argc, char **argv)
     status->planets*=3;
 #endif
 
-    fd = open(Global, O_WRONLY|O_CREAT|O_TRUNC, 0600);
-    if (fd < 0) {
-	perror(Global);
-	exit(1);
-    }
-    if (write(fd, (char *) status, sizeof(struct status)) !=
-	sizeof(struct status)) {
-	perror(Global);
-	exit(1);
-    }
-    close(fd);
-
-    fd = open(PlayerFile, O_WRONLY|O_CREAT|O_TRUNC, 0600);
-    if (fd < 0) {
-	perror(PlayerFile);
-	exit(1);
-    }
-
     while ((len = getline(&buf, &size, stdin)) != -1) {
 	lineno++;
 	if (len > 0 && buf[len-1] == '\n') buf[--len] = '\0';
@@ -267,17 +249,35 @@ int main(int argc, char **argv)
 	trimblanks(buf+33);
 	trimblanks(buf+KEYMAP_END-1);
 	strcpy(play_entry.name, buf);
-	strcpy(play_entry.password, buf+17);
 	strcpy(play_entry.stats.st_keymap, buf+34);
 	load_numbers(buf+KEYMAP_END);
 
-	if (write(fd, (char *) &play_entry, sizeof(struct statentry)) !=
-	    sizeof(struct statentry)) {
-	    perror(PlayerFile);
+	list = realloc(list, (count + 1) * sizeof(*list));
+	if (list == NULL) {
+	    perror("newscores");
 	    exit(1);
 	}
+	list[count++] = play_entry;
     }
     free(buf);
+
+    /* nothing has changed until now, so a mistake in the input is harmless */
+    if (!saveplayers(list, count)) {
+	fprintf(stderr, "newscores: nothing was saved\n");
+	exit(1);
+    }
+    free(list);
+
+    fd = open(Global, O_WRONLY|O_CREAT|O_TRUNC, 0600);
+    if (fd < 0) {
+	perror(Global);
+	exit(1);
+    }
+    if (write(fd, (char *) status, sizeof(struct status)) !=
+	sizeof(struct status)) {
+	perror(Global);
+	exit(1);
+    }
     close(fd);
     return 0;
 }

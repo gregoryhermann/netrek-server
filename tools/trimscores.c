@@ -61,8 +61,11 @@ int main(int argc, char **argv)
 
 #else
 
+#ifdef DOGLOBAL
     int fd;
+#endif
     struct player j;
+    struct statentry *list = NULL;
     int count, kept = 0;
     char buf[MAXBUFFER];
     int harsh=10;	/* How strict we will be with player trimming */
@@ -77,7 +80,7 @@ int main(int argc, char **argv)
     fprintf(stderr,"Warning: if you do not know how to use this program,\n");
     fprintf(stderr,"         you're about to lose the player database\n");
     status=(struct status *) malloc(sizeof(struct status));
-    scanf("%10d %10d %10d %10d %10d %10lf\n", 
+    scanf("%10d %10d %10d %10d %10d %lf\n",
 	&status->time, 
 	&status->planets, 
 	&status->armsbomb, 
@@ -95,13 +98,6 @@ int main(int argc, char **argv)
     close(fd);
 #endif
 
-    fd = open(PlayerFile, O_WRONLY|O_CREAT|O_TRUNC, 0644);
-    if (fd < 0) {
-        fprintf(stderr,"Cannot open player file\n");
-    } else {
-        fprintf(stderr,"Player database truncated, now reading input\n");
-    }
-
     count=0;
     while (fgets(buf, MAXBUFFER, stdin)) {
 	if (strlen(buf) > 0) buf[strlen(buf)-1] = '\0';
@@ -109,7 +105,6 @@ int main(int argc, char **argv)
 	trimblanks(buf+33);
 	trimblanks(buf+129);
 	strcpy(play_entry.name, buf);
-	strcpy(play_entry.password, buf+17);
 	strcpy(play_entry.stats.st_keymap, buf+34);
 #ifdef GENO_COUNT
 	sscanf(buf+130, " %d %lf %d %d %d %d %d %d %d %d %d %d %d %d %d %lf %ld %d %d\n",
@@ -181,14 +176,17 @@ int main(int argc, char **argv)
                 defenseRating(&j));
             continue;
 	}
-	if (fd>=0) {
-	    write(fd, (char *) &play_entry, sizeof(struct statentry));
-	    kept++;
+	list = realloc(list, (kept + 1) * sizeof(*list));
+	if (list == NULL) {
+	    perror("trimscores");
+	    exit(1);
 	}
+	list[kept++] = play_entry;
 	count++;
     }
-    if (fd>=0) {
-	close(fd);
+    if (!saveplayers(list, kept)) {
+	fprintf(stderr, "trimscores: nothing was saved\n");
+	exit(1);
     }
     fprintf(stderr,"Read %d records from input\n", count);
     fprintf(stderr,"Wrote %d records to new player database\n", kept);

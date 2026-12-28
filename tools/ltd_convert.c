@@ -22,6 +22,8 @@
 #include "defs.h"
 #include "ltd_stats.h"
 #include "struct.h"
+#include "data.h"
+#include "proto.h"
 
 #if !defined(LTD_STATS) || defined(LTD_PER_RACE)
 
@@ -60,7 +62,7 @@ void error(const char *fmt, ...) {
 
 void usage(void) {
 
-  printf("usage: ltd_convert <old_player_file> <new_player_file>\n");
+  printf("usage: ltd_convert <old_player_file> <new_player_database>\n");
   exit(-1);
 
 }
@@ -132,11 +134,11 @@ struct oldstatentry {
 
 int main(const int argc, const char *argv[]) {
 
-  int ifd, ofd;
+  int ifd;
   int count = 0;
 
   struct oldstatentry old_entry;
-  struct statentry new_entry;
+  struct statentry new_entry, *list = NULL;
 
   if (argc != 3)
     usage();
@@ -150,15 +152,10 @@ int main(const int argc, const char *argv[]) {
   if (ifd == -1)
     error("can't read from %s", argv[1]);
 
-  ofd = open(argv[2], O_RDONLY, 0744);
-
-  if (ofd != -1)
+  if (access(argv[2], F_OK) == 0)
     error("out file %s already exists", argv[2]);
 
-  ofd = open(argv[2], O_WRONLY|O_EXCL|O_CREAT|O_APPEND, 0644);
-
-  if (ofd == -1)
-    error("can't write to %s", argv[2]);
+  snprintf(PlayerFile, FNAMESIZE, "%s", argv[2]);
 
   memset(&old_entry, 0, sizeof(struct oldstatentry));
   memset(&new_entry, 0, sizeof(struct statentry));
@@ -168,15 +165,12 @@ int main(const int argc, const char *argv[]) {
     printf("  Converting [%s]\n", old_entry.name);
 
     new_entry.name[0] = '\0';
-    new_entry.password[0] = '\0';
 
     ltd_reset_struct(new_entry.stats.ltd);
 
     assert(strlen(old_entry.name) < NAME_LEN);
-    assert(strlen(old_entry.password) < NAME_LEN);
 
     strcpy(new_entry.name, old_entry.name);
-    strcpy(new_entry.password, old_entry.password);
 
 #   define add_stat(XXX, YYY) \
       new_entry.stats.ltd[0][LTD_GA].XXX += old_entry.stats.YYY
@@ -210,8 +204,10 @@ int main(const int argc, const char *argv[]) {
     new_entry.stats.st_genos		= old_entry.stats.st_genos;
 #   endif
 
-    if (write(ofd, &new_entry, sizeof(struct statentry)) == -1)
-      error("write failed at count %d\n", count);
+    list = realloc(list, (count + 1) * sizeof(struct statentry));
+    if (list == NULL)
+      error("out of memory at count %d\n", count);
+    list[count] = new_entry;
 
     memset(&old_entry, 0, sizeof(struct oldstatentry));
 
@@ -220,11 +216,14 @@ int main(const int argc, const char *argv[]) {
   }
 
   close(ifd);
-  close(ofd);
+
+  if (!saveplayers(list, count))
+    error("can't write to %s", argv[2]);
 
   printf("Total players: %d\n", count);
   printf("Old player file: %s\n", argv[1]);
-  printf("New LTD enabled player file: %s\n", argv[2]);
+  printf("New LTD enabled player database: %s\n", argv[2]);
+  printf("Passwords are not converted, set new ones with ntpasswd\n");
 
   return 0;
 

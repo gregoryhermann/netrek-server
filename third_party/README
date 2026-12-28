@@ -1,0 +1,10 @@
+Code from other projects, unchanged, for the player database (ntserv/db.c).
+
+sqlite/   SQLite 3.55.0, public domain, https://sqlite.org/
+          sqlite3.c and sqlite3.h, made by "configure" and "make sqlite3.c"
+          from https://github.com/sqlite/sqlite tag version-3.55.0
+
+argon2/   the Argon2 reference code, CC0 or Apache 2.0, see its LICENSE,
+          https://github.com/P-H-C/phc-winner-argon2
+          commit f57e61e19229e23c4445b85494dbf7c07de721cb
+          only the files needed to hash and check passwords

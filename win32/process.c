@@ -5,9 +5,9 @@
 
      fork, execl, execlp, execv    use win32_spawn() instead
      setpgrp
-     crypt                         checking and setting passwords
 */
 #include "internal.h"
+#include <bcrypt.h>
 
 void win32_unsupported(const char *name)
 {
@@ -86,14 +86,11 @@ long random(void)
   return (long) (random_state >> 33);
 }
 
-/* ---- passwords */
-
-/* Exit rather than return: no password may be accepted, and no useless
-   one may be saved to the player database. */
-char *crypt(const char *password, const char *salt)
+/* fit for making passwords hard to guess, unlike random() */
+int getentropy(void *buf, size_t size)
 {
-  (void) password;
-  (void) salt;
-  win32_unsupported("crypt");
-  exit(1);
+  if (BCryptGenRandom(NULL, buf, (ULONG) size,
+                      BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0) return 0;
+  errno = EIO;
+  return -1;
 }

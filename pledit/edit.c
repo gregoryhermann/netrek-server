@@ -56,9 +56,12 @@ static int tilde = 0;		/* if TRUE, then we have tildefied the orig */
 typedef enum { E_ALIVE, E_DELETED } SE_STATE;
 typedef struct {
     SE_STATE state;
+    char password[NAME_LEN];		/* the new one, if to be changed */
     struct statentry se;
 } STATS;
 static STATS *player_st = NULL;		/* array of players */
+
+static char new_password[NAME_LEN];	/* of the player being edited */
 
 static struct status gl;		/* global stats */
 
@@ -161,36 +164,29 @@ static void
 read_files()
 {
     char buf[80];
-    int pl_fd, gl_fd;
+    struct statentry *list;
+    int i, gl_fd;
 
     popup("Reading players and global files ");
 
     pl_saved = gl_saved = TRUE;
-    num_players = 0;
-    num_ent = ENT_QUANTUM;	/* default size is ENT_QUANTUM entries */
-
-    if ((pl_fd = open(pl_filename, O_RDONLY)) < 0)
-	fatal(errno, "unable to open %s", pl_filename);
+    snprintf(PlayerFile, FNAMESIZE, "%s", pl_filename);
+    num_players = loadplayers(&list);
+    if (num_players < 0)
+	fatal(0, "unable to read %s", pl_filename);
     if ((gl_fd = open(gl_filename, O_RDONLY)) < 0)
 	fatal(errno, "unable to open %s", gl_filename);
 
-    player_st = (STATS *) malloc(sizeof(STATS) * num_ent);
-    while (1) {
-	if (num_players == num_ent) {
-	    /* about to run out of space; realloc buffer */
-	    num_ent += ENT_QUANTUM;
-	    player_st = (STATS *) realloc(player_st, sizeof(STATS) * num_ent);
-	}
-	if (read(pl_fd, &(player_st[num_players].se), sizeof(struct statentry))
-						== sizeof(struct statentry)) {
-	    player_st[num_players].state = E_ALIVE;
-	    /* fix for Pig borg corrupted scores files */
-	    if (!player_st[num_players].se.stats.st_tticks) 
-		player_st[num_players].se.stats.st_tticks = 1;
-	    num_players++;
-	} else
-	    break;
+    num_ent = num_players + ENT_QUANTUM;
+    player_st = (STATS *) calloc(num_ent, sizeof(STATS));
+    for (i = 0; i < num_players; i++) {
+	player_st[i].state = E_ALIVE;
+	player_st[i].se = list[i];
+	/* fix for Pig borg corrupted scores files */
+	if (!player_st[i].se.stats.st_tticks)
+	    player_st[i].se.stats.st_tticks = 1;
     }
+    free(list);
 
     if (!num_players)
 	fatal(0, "no entries in player database");
@@ -198,7 +194,6 @@ read_files()
     if (read(gl_fd, &gl, sizeof(struct status)) != sizeof(struct status))
 	fatal(errno, "unable to read global file");
 
-    close(pl_fd);
     close(gl_fd);
 
     wrefresh(mainw);
@@ -217,7 +212,8 @@ int exit_prompt;
 {
     WINDOW *w;
     char filename2[256];
-    int i, fd, ch, err;
+    struct statentry *list, saved;
+    int i, fd, ch, err, count;
 
     if ((w = newwin(WRITE_HEIGHT, WRITE_WIDTH, (LINES-WRITE_HEIGHT)/2,
             (COLS - WRITE_WIDTH) /2)) == NULL)
@@ -242,18 +238,27 @@ int exit_prompt;
 	if (!tilde) {
 	    /* if this is the first time, back up the old file */
 	    unlink(filename2);	/* remove existing ~ file */
-	    if (link(pl_filename, filename2) < 0) goto failed;
+	    if (!copyplayers(filename2)) goto failed;
 	}
-	if (unlink(pl_filename) < 0) goto failed;
-	if ((fd = open(pl_filename, O_WRONLY|O_CREAT, 0644)) < 0) goto failed;
+	list = (struct statentry *) calloc(num_players + 1, sizeof(*list));
+	if (list == NULL) goto failed;
+	count = 0;
 	for (i = 0; i < num_players; i++) {
 	    if (player_st[i].state != E_ALIVE) continue;
-	    if (write(fd, &(player_st[i].se), sizeof(struct statentry))
-						!= sizeof(struct statentry)) {
-		goto failed;
-	    }
+	    list[count++] = player_st[i].se;
 	}
-	close(fd);
+	ch = saveplayers(list, count);
+	free(list);
+	if (!ch) goto failed;
+	for (i = 0; i < num_players; i++) {
+	    if (player_st[i].state != E_ALIVE) continue;
+	    /* new players have an id now */
+	    player_st[i].se.id = findplayer(player_st[i].se.name, &saved);
+	    if (player_st[i].password[0] == '\0') continue;
+	    if (!setpassword(player_st[i].se.id, player_st[i].password))
+		goto failed;
+	    player_st[i].password[0] = '\0';
+	}
 
 	strcpy(filename2, gl_filename);
 	strcat(filename2, "~");
@@ -476,9 +481,9 @@ void add_player()
 
     player_st[num_players].state = E_ALIVE;
     sep = &(player_st[num_players].se);
+    player_st[num_players].password[0] = '\0';
     memset(sep, 0, sizeof(struct statentry));
     strcpy(sep->name, "New");
-    strcpy(sep->password, "foo");
     sep->stats.st_tticks = 1;		/* prevent division errors */
     sep->stats.st_flags = 175;		/* default */
     for (i=0; i<95; i++) {
@@ -512,7 +517,7 @@ struct status *glp;
 
     sprintf(buf, "%s_", sep->name);
     mvwprintw(mainw, 2, 0, "Name: %-16s", buf);
-    mvwprintw(mainw, 2, 37, "Password: %-13s", sep->password);
+    mvwprintw(mainw, 2, 37, "New password: %-13s", new_password);
 
     mvwprintw(mainw, 4, 0, "Non-tournament stats:");
     mvwprintw(mainw, 5, 2, "Ticks:  %10d    Kills:   %6d    Losses:    %6d",
@@ -557,7 +562,7 @@ static struct scrn_def_t {
     int format;
 } scrn_def[] = {
     {  2,  6, 15, F_STRING },	/* name */
-    {  2, 47, 13, F_STRING },	/* password */
+    {  2, 51, 13, F_STRING },	/* password */
     {  5, 10, 10, F_INT },	/* ticks */
     {  5, 33,  6, F_INT },	/* kills */
     {  5, 54,  6, F_INT },	/* losses */
@@ -584,22 +589,18 @@ do_edit(sep, glp)
 struct statentry *sep;
 struct status *glp;
 {
-    char *crypt(const char*, const char*);
     int idx, newidx, res, new = FALSE;
     char field[81], tmp[32];
-    char oldpw[16];
     int ival = 0;
     float fval = 0.0;
     char *sval = '\0';
-
-    strcpy(oldpw, sep->password);
 
     for (idx = 0; idx < SCRN_SIZE; ) {
 	strcpy(field, BLANKS);
 
 	switch (idx) {
 	case  0: sval = sep->name; break;
-	case  1: sval = sep->password; break;
+	case  1: sval = new_password; break;
 	case  2: ival = sep->stats.st_ticks; break;
 	case  3: ival = sep->stats.st_kills; break;
 	case  4: ival = sep->stats.st_losses; break;
@@ -687,7 +688,7 @@ struct status *glp;
 
 	    switch (idx) {
 	    case  0: strcpy(sep->name, sval); break;
-	    case  1: strcpy(sep->password, sval); break;
+	    case  1: strcpy(new_password, sval); break;
 	    case  2: sep->stats.st_ticks = ival; break;
 	    case  3: sep->stats.st_kills = ival; break;
 	    case  4: sep->stats.st_losses = ival; break;
@@ -717,11 +718,6 @@ struct status *glp;
     }
 escape_hit:
     print_player(sep, glp);
-
-    if (strcmp(sep->password, oldpw)) {
-	/* password changed, so recompute encrypted version */
-	strcpy(sep->password, crypt_player(sep->password, sep->name));
-    }
 }
 
 #define GLUP_HEIGHT	5
@@ -780,6 +776,7 @@ int plyr;
     sep = &(player_st[plyr].se);
     memcpy(&newse, sep, sizeof(struct statentry));
     memcpy(&newgl, &gl, sizeof(struct status));
+    strcpy(new_password, player_st[plyr].password);
 
     print_player(&newse, &newgl);
 
@@ -823,6 +820,7 @@ int plyr;
 	    }
 	    /* if nothing changed, this has no effect */
 	    memcpy(sep, &newse, sizeof(struct statentry));
+	    strcpy(player_st[plyr].password, new_password);
 	    done = TRUE;
 	    break;
 	case '\014':	/* ^L */

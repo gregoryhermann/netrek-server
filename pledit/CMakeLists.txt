@@ -8,11 +8,6 @@ INCLUDE_DIRECTORIES (
 ### Defines
 #ADD_DEFINITIONS ("-DFEATURE_PACKETS")
 
-### Libraries
-IF (HAVE_LIBCRYPT)
-	SET (CRYPT_LIBRARIES crypt)
-ENDIF (HAVE_LIBCRYPT)
-
 SET (pledit_SOURCES
 	main.c 
 	edit.c 
@@ -23,7 +18,6 @@ SET (pledit_SOURCES
 ADD_EXECUTABLE (pledit ${pledit_SOURCES})
 TARGET_LINK_LIBRARIES (pledit 
 	netrek 
-	${CRYPT_LIBRARIES}
 	${CURSES_LIBRARY}
 )
 

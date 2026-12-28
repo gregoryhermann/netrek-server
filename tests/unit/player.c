@@ -4,6 +4,9 @@
      player <port> <team 0-3> <seconds> <how to leave: quit, close or crash>
 
    With "practice" instead it asks for a practice robot, and then quits.
+
+   More arguments are a name and a password, to join as that player instead of
+   as a guest, and then a new password to change to.
 */
 #include <stdio.h>
 #include <stdlib.h>
@@ -190,7 +193,7 @@ int main(int argc, char **argv)
   double end, start;
   int have_slot = 0, turn = 0, practice;
 
-  if (argc != 5) return 2;
+  if (argc < 5 || argc == 6 || argc > 8) return 2;
   setvbuf(stdout, NULL, _IONBF, 0);
   team = atoi(argv[2]);
   sock = socket(AF_INET, SOCK_STREAM, 0);
@@ -213,7 +216,8 @@ int main(int argc, char **argv)
   wait_until(&have_slot, "in a slot");
 
   login.type = CP_LOGIN;
-  strcpy(login.name, "guest");
+  snprintf(login.name, NAME_LEN, "%s", argc > 5 ? argv[5] : "guest");
+  snprintf(login.password, NAME_LEN, "%s", argc > 6 ? argv[6] : "");
   strcpy(login.login, "tester");
   put(&login, sizeof(login));
   wait_until(&accepted, "logged in");
@@ -231,6 +235,15 @@ int main(int argc, char **argv)
   command(CP_SPEED, 5);
   practice = strcmp(argv[4], "practice") == 0;
   if (practice) command(CP_PRACTR, 0);
+  if (argc > 7) {
+    struct mesg_cpacket message = { 0 };
+    message.type = CP_MESSAGE;
+    message.group = MINDIV;
+    message.indiv = (char) me;
+    snprintf(message.mesg, sizeof(message.mesg), "PASSWORD %s %s", argv[7],
+             argv[7]);
+    put(&message, sizeof(message));
+  }
   end = now() + atof(argv[3]);
   while (now() < end && alive) {
     command(CP_DIRECTION, turn * 8);
@@ -259,6 +272,7 @@ int main(int argc, char **argv)
     while (alive && now() - start < 30)
       if (!listen_for(0.1)) break;
     printf("player: ship gone %.1f s after we asked to quit\n", now() - start);
+    if (argc > 5) listen_for(15); /* until its torpedoes end, and it is saved */
     command(CP_BYE, 0);
   }
   close(sock);

@@ -59,10 +59,11 @@ newscores
 Usage: newscores < scoredb
 (don't run while people are playing)
 
-Regenerates the .player database.  "scoredb" should be the output of
-"scores A".  The .player database is overwritten.  Note that the .player
-database is updated by ntserv, and can get really screwed up if you change
-it while the game is running (especially if you delete a player).
+Regenerates the player database.  "scoredb" should be the output of
+"scores A".  The player database is overwritten, except that a player who
+was in it already keeps their password.  Set a password for anyone new with
+ntpasswd, as they can't log in without one.  If there is a mistake in the
+input then nothing is changed.
 
 ** nuke
 -------
@@ -277,9 +278,9 @@ If the game is running but you want to have it re-shuffle at a later date,
 remove the old file and touch a new one.  Truncating the existing file won't
 work, since the daemon has it open and will re-write the info before it exits.
 
-.players
---------
-The actual player database.  Raw data; access with the "scores" command.
+players.db
+----------
+The actual player database, in SQLite format; access with the "scores" command.
 
 .sysdef
 -------

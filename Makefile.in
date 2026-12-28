@@ -186,7 +186,7 @@ dist:
 	config.guess install-sh ltmain.sh aclocal.m4 $(NAME)/
         # subdirectories
 	cp -rp docs include keycomp motd newstartd ntserv php \
-	pledit robotd robots sequencer tools xsg $(NAME)/
+	pledit robotd robots sequencer third_party tools xsg $(NAME)/
         # strip out surplus
 	rm -rf $(NAME)/*/CVS $(NAME)/*/*/CVS
 	rm -rf $(NAME)/.cvsignore $(NAME)/*/.cvsignore

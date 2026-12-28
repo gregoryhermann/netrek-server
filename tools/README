@@ -21,13 +21,13 @@ Super-user tools:
   watchmes - continuously display the messages sent in the game.  This is 
 	     kinda fun, but generally useless.
   newscores - takes the output of "scores A", and regenerates 
-	      the .player database.  This is useful for modifying the database.
+	      the player database.  This is useful for modifying the database.
 	      You can take the output of scores A, and modify whatever you
 	      need to (delete a player not being played, reset some stats,
 	      whatever.), and then run newscores < filename, and the database
-	      will be updated appropriately.  Use cation.  newscores is not
-	      very robust, and writes over old .player database.  Should
-	      back it up first "just in case"
+	      will be updated appropriately.  Players who were in the
+	      database keep their passwords, others need one set with
+	      ntpasswd.  Should back it up first "just in case"
   resetplanets - reset galaxy to default planet setup.
   message - Allows you to type in any message, and have it sent to any player,
 	    team, or to all.
@@ -50,7 +50,7 @@ Super-user tools:
 	       between frames (default is 10 -- 1 frame per second).
 
    NOTE:  Do not pipe the output of "scorea A" to newscores or trimscores
-     directly.  Since newscores and trimscores both rewrite the .players file,
+     directly.  Since newscores and trimscores both rewrite the database,
      they will interfere with "scores" reading of the file, and data will be
      lost.
 

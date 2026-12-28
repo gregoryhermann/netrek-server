@@ -2,17 +2,10 @@ mergescores.c, written 7/24/92 by Terence Chang
 
 Differences between this version and 7/16/92 version:
 
- - Duplicate players whose passwords match are folded together.  Kills,
-   etc. are summed.  New max kills, SB max kills determined.
-
  - This thing runs slower now, since it has to read the local player
    database into memory, and linearly search for each foreign name.
    The older version only read in the local names and sorted them
    before searching.
-
- - There is a hardcoded limit of 10,000 local players.  Change if you
-   have more players than this (not likely if the database is scrubbed
-   with trimscores periodically, bronco has ~2500).
 
              ============================================
              INSTRUCTIONS  *  READ THOROUGHLY BEFORE USE!
@@ -32,9 +25,9 @@ Then compile.
 Usage:
 ------
 This program has a usage similar to newscores.  Like newscores, it
-relies on defs.h for the pathnames of the local .global and local
-.players files.  Like newscores, it writes to the .players file.  No
-other processes may access .players while mergescores is running.
+relies on defs.h for the pathnames of the local global file and the local
+player database.  Like newscores, it writes to the player database.  No
+one may be playing while mergescores is running.
 MAKE SURE THAT THE DAEMON IS NOT RUNNING, NOR STARTD/NEWSTARTD/ETC.
 
 Usage is:
@@ -48,7 +41,8 @@ or:
 where scoredb is the "scores A" output from the foreign database.
 
 mergescores will append foreign players not in the local database to
-the local database after normalizing them.  mergescores will print a
+the local database after normalizing them, without their passwords,
+which must be set with ntpasswd.  mergescores will print a
 "scores A"-like, normalized listing of foreign players whose names
 already exist in the local database to stdout.  Diagnostic messages
 will go to stderr.

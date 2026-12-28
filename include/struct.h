@@ -13,8 +13,8 @@
 #include <sys/time.h>
 #include "copyright.h"
 
-#ifdef LTD_STATS
 #include "packed.h"
+#ifdef LTD_STATS
 #include "ltd_stats.h"
 #endif
 
@@ -481,7 +481,7 @@ struct player {
     int p_dock_bay;             /* bay of starbase we are docked with */
 
     short p_tractor;            /* What player is in tractor lock */
-    int p_pos;                  /* My position in the player file */
+    int p_pos;                  /* My id in the player database, or -1 */
     int w_queue;                /* Waitqueue of my team */
     char p_full_hostname[MAXHOSTNAMESIZE];      /* reverse lookup of p_ip */
     char p_dns_hostname[MAXHOSTNAMESIZE];       /* forward lookup of above */
@@ -546,8 +546,9 @@ struct player {
 #define INL_DRAFT_MOVING_TO_HOME  8 /* draft ended, going home */
 #define INL_DRAFT_END             9 /* done moving home after draft */
 
-struct statentry {
-    char name[NAME_LEN], password[NAME_LEN];
+struct statentry {		/* a player in the player database */
+    int id;			/* 0 if not yet in the database */
+    char name[NAME_LEN];
     struct stats stats;
 };
 

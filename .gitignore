@@ -61,7 +61,6 @@ tools/setpath.csh
 tools/setplanet
 tools/setship
 tools/setteam
-tools/sortdb
 tools/stat
 tools/trimscores
 tools/updated

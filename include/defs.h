@@ -232,8 +232,7 @@ because they have initialisation of variables dependent on UPDATE. */
 #define N_DAEMON	"daemon"
 #define N_ROBOT		"robotII"
 #define N_LOGFILENAME	"logfile"
-#define N_PLAYERFILE	"players"
-#define N_PLAYERINDEXFILE	"players.index"
+#define N_PLAYERFILE	"players.db"
 #define N_CONQFILE	"conquer"
 #define N_SYSDEF_FILE	"sysdef"
 #define N_TIME_FILE	"time"
@@ -501,7 +500,7 @@ because they have initialisation of variables dependent on UPDATE. */
 #define MAXLOCKS       32       /* number of locks to be allocated        */
 #define LOCK_PICKSLOT   0       /* prevent PFREE to POUTFIT race          */
 #define LOCK_SETGAME    1       /* general purpose setgame tool lock      */
-#define LOCK_PLAYER_ADD 2       /* player database growth file lock       */
+                                /* 2 was for the player database          */
 #define LOCK_QUEUE_ADD  3       /* adding an incoming connection to queue */
 #define LOCK_OOB_ADD    4       /* adding to the out-of-band message queue */
 

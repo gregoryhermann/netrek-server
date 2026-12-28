@@ -252,7 +252,6 @@ int main(const int argc, const char *argv[]) {
     "ALL"
   };
 #endif
-  off_t position;
 
   fp = stdout;
   getpath();
@@ -263,9 +262,8 @@ int main(const int argc, const char *argv[]) {
   }
   who = (char *)argv[1];
 
-  position = findplayer(who, &p, 0);
-  if (position < 0) {
-    fprintf(stderr, "ltd_dump_html: can't find %s, or index missing\n", who);
+  if (findplayer(who, &p) < 0) {
+    fprintf(stderr, "ltd_dump_html: can't find %s\n", who);
     exit(-2);
   }
 

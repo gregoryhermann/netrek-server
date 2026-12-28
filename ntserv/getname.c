@@ -55,7 +55,6 @@ static void handleLogin(void)
     static int position= -1;
     int i;
     int entries;
-    char newpass[NAME_LEN];
 
     *namePick='\0';
     FD_SET (CP_LOGIN, &inputMask);
@@ -68,8 +67,8 @@ static void handleLogin(void)
 	readFromClient();
     }
 
-    ERROR(8,("handleLogin: %s %s %s\n", 
-	     passPick[15] == 0 ? "attempt" : "query", namePick, passPick));
+    ERROR(8,("handleLogin: %s %s\n",
+	     passPick[15] == 0 ? "attempt" : "query", namePick));
 
     if (is_guest(namePick)) {
 
@@ -119,7 +118,7 @@ static void handleLogin(void)
 
     /* We look for the guy in the stat file */
     if (!streq(player.name, namePick)) {
-      position = findplayer(namePick, &player, 1);
+      position = findplayer(namePick, &player);
     } 
 
     /* Was this just a query? */
@@ -152,7 +151,6 @@ static void handleLogin(void)
     /* A new guy? */
     if (position == -1) {
 	strcpy(player.name, namePick);
-	strcpy(player.password, crypt_player(passPick, namePick));
 	memset(&player.stats, 0, sizeof(struct stats));
 #ifdef LTD_STATS
         ltd_reset_struct(player.stats.ltd);
@@ -163,7 +161,7 @@ static void handleLogin(void)
 	for (i=0; i<95; i++) {
 	    player.stats.st_keymap[i]=i+32;
 	}
-	entries = newplayer(&player);
+	entries = newplayer(&player, passPick);
 	if (entries != NEWPLAYER_EXISTS) {
 	  if (entries < 0) {
 	    sendClientLogin(NULL);
@@ -178,7 +176,7 @@ static void handleLogin(void)
 	}
 	/* someone else took the name since we looked, so this is now an
 	   attempt to log in as them, and must pass the password check */
-	position = findplayer(namePick, &player, 1);
+	position = findplayer(namePick, &player);
 	if (position == -1) {
 	  sendClientLogin(NULL);
 	  flushSockBuf();
@@ -187,24 +185,17 @@ static void handleLogin(void)
     }
 
     /* An actual login attempt */
-    strcpy(newpass, crypt_player(passPick, player.name));
-    if (!streq(player.password, newpass) &&
-	 !streq(player.password, crypt_player_raw(passPick, player.password))) {
+    if (!checkpassword(position, passPick)) {
 	    sendClientLogin(NULL);
 	    flushSockBuf();
-	    ERROR(8,("handleLogin: password-failure namePick=%s passPick=%s file=%s newstyle=%s oldstyle=%s\n", namePick, passPick, player.password, newpass, crypt_player_raw(passPick, player.password)));
+	    ERROR(8,("handleLogin: password-failure namePick=%s\n", namePick));
 	    return;
     }
-    ERROR(8,("handleLogin: password-success namePick=%s passPick=%s file=%s newstyle=%s oldstyle=%s\n", namePick, passPick, player.password, newpass, crypt_player_raw(passPick, player.password)));
+    ERROR(8,("handleLogin: password-success namePick=%s\n", namePick));
     sendClientLogin(&player.stats);
     strcpy(me->p_name, namePick);
     me->p_pos=position;
     memcpy(&(me->p_stats), &player.stats, sizeof(struct stats));
-    if (!streq(player.password, newpass)) {
-	/* update db if we were misusing crypt() */
-	strcpy(player.password, newpass);
-	savepass(&player);
-    }
     flushSockBuf();
     return;
 }
