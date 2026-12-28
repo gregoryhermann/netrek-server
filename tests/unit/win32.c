@@ -1,6 +1,6 @@
 /* Check the Unix functions that the win32 directory provides.  Uses the
-   loopback address only.  Runs itself again as "test_win32 child" to
-   check what is shared between processes, and "test_win32 crypt". */
+   loopback address only.  Runs itself again, with an argument, to check
+   what is shared between processes. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -175,7 +175,8 @@ static void test_ipc(const char *self)
 
   /* the child takes the semaphore, writes, and exits still holding it */
   mem[0] = 41;
-  CHECK(_spawnl(_P_WAIT, self, "test_win32", "child", NULL) == 0);
+  CHECK(waitpid(win32_spawnl(0, self, "test_win32", "child", NULL), &i, 0) > 0
+        && i == 0);
   CHECK(mem[0] == 42);
   CHECK(semctl(sem, 0, GETVAL) == 1);
 
@@ -203,26 +204,257 @@ static int child(void)
   return 0;
 }
 
+static int volatile caught[32];
+
 static void handler(int signum)
 {
-  (void) signum;
+  caught[signum]++;
 }
 
-/* what is not ported must fail, and not seem to work */
-static void test_unsupported(const char *self)
+static double now(void)
 {
-  struct itimerval timer = { { 0, 100000 }, { 0, 100000 } };
-
-  CHECK(fork() == -1 && errno == ENOSYS);
-  CHECK(execl("prog", "prog", NULL) == -1 && errno == ENOSYS);
-  CHECK(signal(SIGALRM, handler) == SIG_ERR && errno == ENOSYS);
-  CHECK(signal(SIGALRM, SIG_IGN) != SIG_ERR);
-  CHECK(setitimer(ITIMER_REAL, &timer, NULL) == -1 && errno == ENOSYS);
-  CHECK(kill(getpid(), SIGTERM) == -1 && errno == ENOSYS);
-  CHECK(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
-  CHECK(_spawnl(_P_WAIT, self, "test_win32", "crypt", NULL) == 1);
+  struct timeval tv;
+  gettimeofday(&tv, NULL);
+  return tv.tv_sec + tv.tv_usec / 1e6;
 }
 
+/* wait for a child, and for the signal that says it has ended */
+static int status_of(pid_t pid)
+{
+  int status = -1;
+  CHECK(pid > 0);
+  CHECK(waitpid(pid, &status, 0) == pid);
+  return status;
+}
+
+/* what the child checks: its arguments, and the socket given to it */
+static int args(int argc, char **argv)
+{
+  int type = 0;
+  socklen_t len = sizeof(type);
+
+  if (argc != 7 || strcmp(argv[2], "a b") || strcmp(argv[3], "")
+      || strcmp(argv[4], "c\\\"d\"") || strcmp(argv[5], "e f\\")
+      || strcmp(argv[6], "\\\\g\\h"))
+    return 2;
+  if (getsockopt(0, SOL_SOCKET, SO_TYPE, &type, &len) != 0
+      || type != SOCK_STREAM)
+    return 3;
+  if (write(0, "hello", 5) != 5) return 4;
+  if (write(1, "lost", 4) != 4) return 5;
+  return 7;
+}
+
+/* tell the parent, then wait to be stopped, or answer SIGHUP */
+static int waiter(int catches)
+{
+  if (catches) signal(SIGHUP, handler);
+  signal(SIGUSR2, SIG_IGN);
+  kill(getppid(), SIGUSR1);
+  if (!catches) for (;;) ;      /* busy, so only the thread can end it */
+  while (!caught[SIGHUP]) pause();
+  return 9;
+}
+
+static void test_processes(const char *self)
+{
+  int fds[2], keep = dup(0), out = dup(1), status;
+  char buf[8];
+  pid_t pid;
+  sigset_t set;
+
+  signal(SIGCHLD, handler);
+  signal(SIGUSR1, handler);
+  CHECK(pipe(fds) == 0);
+  CHECK(dup2(fds[1], 0) == 0);
+  close(fds[1]);
+  fflush(stdout);
+  fcntl(1, F_SETFD, FD_CLOEXEC);
+  pid = win32_spawnl(0, self, "test_win32", "args", "a b", "", "c\\\"d\"",
+                     "e f\\", "\\\\g\\h", NULL);
+  dup2(out, 1);
+  close(out);
+  dup2(keep, 0);
+  close(keep);
+  status = status_of(pid);
+  CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 7);
+  CHECK(caught[SIGCHLD] == 1);
+  CHECK(readable(fds[0], 1000));
+  CHECK(read(fds[0], buf, sizeof(buf)) == 5 && memcmp(buf, "hello", 5) == 0);
+  /* no other process has the socket now */
+  CHECK(readable(fds[0], 1000) && read(fds[0], buf, 1) == 0);
+  close(fds[0]);
+
+  CHECK(win32_spawnl(0, "no such program", "x", NULL) == -1
+        && errno == ENOENT);
+  CHECK(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
+  CHECK(fork() == -1 && errno == ENOSYS);
+  status = status_of(win32_spawnl(WIN32_QUIET, self, "test_win32", "crypt",
+                                  NULL));
+  CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 1);
+
+  /* a signal without a handler ends a process, and kill() sees that */
+  pid = win32_spawnl(0, self, "test_win32", "waiter", NULL);
+  while (!caught[SIGUSR1]) pause();
+  CHECK(waitpid(pid, NULL, WNOHANG) == 0);
+  CHECK(kill(pid, 0) == 0 && kill(pid, SIGUSR2) == 0);
+  usleep(50000);
+  CHECK(kill(pid, 0) == 0 && kill(pid, SIGTERM) == 0);
+  status = status_of(pid);
+  CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGTERM);
+  CHECK(kill(pid, 0) == -1 && errno == ESRCH);
+
+  caught[SIGUSR1] = 0;
+  pid = win32_spawnl(0, self, "test_win32", "catcher", NULL);
+  while (!caught[SIGUSR1]) pause();
+  CHECK(kill(pid, SIGHUP) == 0);
+  status = status_of(pid);
+  CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 9);
+
+  /* a signal that is blocked waits */
+  caught[SIGUSR1] = 0;
+  sigemptyset(&set);
+  sigaddset(&set, SIGUSR1);
+  sigprocmask(SIG_BLOCK, &set, NULL);
+  CHECK(kill(getpid(), SIGUSR1) == 0);
+  CHECK(usleep(50000) == 0 && caught[SIGUSR1] == 0);
+  sigprocmask(SIG_UNBLOCK, &set, NULL);
+  CHECK(caught[SIGUSR1] == 1);
+
+  /* no server has process 4, which is Windows itself */
+  CHECK(kill(4, SIGTERM) == -1 && errno == ESRCH);
+}
+
+/* the clock must keep to 50 a second, even if we are late now and then */
+static void test_clock(void)
+{
+  struct itimerval timer = { { 0, 20000 }, { 0, 20000 } };
+  struct timeval timeout = { 5, 0 };
+  int fds[2];
+  double start;
+  fd_set r;
+
+  caught[SIGALRM] = 0;
+  signal(SIGALRM, handler);
+  start = now();
+  CHECK(setitimer(ITIMER_REAL, &timer, NULL) == 0);
+  while (caught[SIGALRM] < 100) {
+    pause();
+    if (caught[SIGALRM] % 20 == 10) Sleep(50);
+  }
+  printf("100 ticks of 20 ms took %.4f s\n", now() - start);
+  CHECK(now() - start > 1.99 && now() - start < 2.02);
+
+  /* a tick ends select() early, but not if something is ready */
+  CHECK(pipe(fds) == 0);
+  FD_ZERO(&r);
+  FD_SET(fds[0], &r);
+  CHECK(select(fds[0] + 1, &r, NULL, NULL, &timeout) == -1 && errno == EINTR);
+  FD_ZERO(&r);
+  FD_SET(fds[0], &r);
+  CHECK(select(fds[0] + 1, &r, NULL, NULL, NULL) == -1 && errno == EINTR);
+  write(fds[1], "x", 1);
+  Sleep(30);
+  FD_ZERO(&r);
+  FD_SET(fds[0], &r);
+  CHECK(select(fds[0] + 1, &r, NULL, NULL, &timeout) == 1);
+  close(fds[0]);
+  close(fds[1]);
+
+  memset(&timer, 0, sizeof(timer));
+  setitimer(ITIMER_REAL, &timer, NULL);
+  usleep(30000);
+  caught[SIGALRM] = 0;
+  usleep(60000);
+  CHECK(caught[SIGALRM] == 0);
+  alarm(1);
+  start = now();
+  pause();
+  CHECK(caught[SIGALRM] == 1 && now() - start > 0.98 && now() - start < 1.2);
+}
+
+/* ---- many processes using one lock */
+
+#define WORKERS 12
+#define TURNS 20000
+
+static int worker(void)
+{
+  int *mem = shmat(shmget(KEY, 0, 0), 0, 0), sem = semget(KEY, 1, 0), i;
+
+  for (i = 0; i < TURNS; i++) {
+    if (step(sem, -1, SEM_UNDO) != 0) return 1;
+    if (mem[1]++ != 0) mem[2]++;        /* somebody else is here */
+    mem[0]++;
+    mem[1]--;
+    if (step(sem, 1, SEM_UNDO) != 0) return 1;
+  }
+  return 0;
+}
+
+/* take and release the lock until killed, which is often while holding it */
+static int victim(void)
+{
+  int *mem = shmat(shmget(KEY, 0, 0), 0, 0), sem = semget(KEY, 1, 0);
+  int i = 0;
+
+  mem[3]++;
+  for (;;) {
+    if (step(sem, -1, SEM_UNDO) != 0) return 1;
+    mem[4] = getpid();
+    if (++i % 64 == 0) Sleep(1);
+    mem[4] = 0;
+    if (step(sem, 1, SEM_UNDO) != 0) return 1;
+  }
+}
+
+static void test_contention(const char *self)
+{
+  union { int val; void *buf; } arg;
+  int id = shmget(KEY, 100, IPC_CREAT), sem = semget(KEY, 1, IPC_CREAT);
+  int *mem = shmat(id, 0, 0), i, held = 0;
+  pid_t pids[WORKERS];
+  double start, took, longest = 0;
+
+  arg.buf = NULL;
+  arg.val = 1;
+  semctl(sem, 0, SETVAL, arg);
+  start = now();
+  for (i = 0; i < WORKERS; i++)
+    pids[i] = win32_spawnl(0, self, "test_win32", "worker", NULL);
+  for (i = 0; i < WORKERS; i++) CHECK(status_of(pids[i]) == 0);
+  printf("%d processes took the lock %d times in %.2f s\n", WORKERS, mem[0],
+         now() - start);
+  CHECK(mem[0] == WORKERS * TURNS);
+  CHECK(mem[2] == 0);
+  CHECK(semctl(sem, 0, GETVAL) == 1);
+
+  for (i = 0; i < 40; i++) {
+    mem[3] = mem[4] = 0;
+    pids[0] = win32_spawnl(0, self, "test_win32", "victim", NULL);
+    while (mem[3] == 0) usleep(1000);
+    usleep(1000 + i * 37);
+    kill(pids[0], SIGKILL);
+    start = now();
+    CHECK(step(sem, -1, SEM_UNDO) == 0);
+    took = now() - start;
+    if (took > longest) longest = took;
+    if (mem[4] != 0) held++;
+    CHECK(status_of(pids[0]) == SIGKILL);
+    CHECK(semctl(sem, 0, GETVAL) == 0);
+    CHECK(step(sem, 1, SEM_UNDO) == 0);
+    CHECK(semctl(sem, 0, GETVAL) == 1);
+  }
+  printf("40 processes were killed, %d inside the lock; the longest wait "
+         "after that was %.1f ms\n", held, longest * 1000);
+
+  /* without SEM_UNDO a signal ends the wait, as the puck needs */
+  arg.val = 0;
+  semctl(sem, 0, SETVAL, arg);
+  alarm(1);
+  CHECK(step(sem, -1, 0) == -1 && errno == EINTR);
+  CHECK(shmctl(id, IPC_RMID, NULL) == 0 && semctl(sem, 0, IPC_RMID) == 0);
+}
 static void test_others(void)
 {
   struct timeval a, b;
@@ -260,10 +492,17 @@ int main(int argc, char **argv)
     crypt("password", "salt");
     return 0;
   }
+  if (argc > 1 && strcmp(argv[1], "args") == 0) return args(argc, argv);
+  if (argc > 1 && strcmp(argv[1], "waiter") == 0) return waiter(0);
+  if (argc > 1 && strcmp(argv[1], "catcher") == 0) return waiter(1);
+  if (argc > 1 && strcmp(argv[1], "worker") == 0) return worker();
+  if (argc > 1 && strcmp(argv[1], "victim") == 0) return victim();
   test_files();
   test_sockets();
   test_ipc(argv[0]);
-  test_unsupported(argv[0]);
+  test_processes(argv[0]);
+  test_clock();
+  test_contention(argv[0]);
   test_others();
   printf("win32: %d failures\n", failures);
   return failures != 0;
