@@ -28,6 +28,8 @@ OPTION(NETREK_WIN32_FULL "on Windows, try to build the whole server" OFF)
 if(MSVC)
   add_compile_options(/W3 /utf-8)
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN)
+  # stand-ins for the Unix headers that the server includes
+  include_directories(${PROJECT_SOURCE_DIR}/include/win32)
 endif()
 
 ### Command line options

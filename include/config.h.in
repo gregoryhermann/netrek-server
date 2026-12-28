@@ -11,6 +11,10 @@
 #ifndef __CONFIG_H
 #define __CONFIG_H
 
+#ifdef _MSC_VER
+#include "win32/compat.h"
+#endif
+
 /* DEBUG - Various useful debugging stuff.  No signal trap */
 #undef DEBUG
 
@@ -349,7 +353,7 @@ when this file is used as input to generate config.h */
 #define HANDLE_SIG(s,h) {}
 #endif
 
-#ifdef STDC_HEADERS
+#if defined(STDC_HEADERS) || defined(_MSC_VER)
 #define INC_STRINGS     <string.h>
 #else
 #define INC_STRINGS     <strings.h>
@@ -635,7 +639,6 @@ int _flsbuf(unsigned char, FILE *);
 #endif /* defined sun4 */
 
 #ifdef _MSC_VER
-#define INC_STRINGS     <ntstring.h>
 #define INC_IO     <ntio.h>
 #else
 #define INC_IO       NULLFILE

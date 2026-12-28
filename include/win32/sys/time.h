@@ -2,7 +2,7 @@
 #ifndef WIN32_SYS_TIME_H
 #define WIN32_SYS_TIME_H
 
-/* struct timeval, u_char, u_short, u_int and u_long */
-#include <winsock2.h>
+/* struct timeval */
+#include "../compat.h"
 
 #endif
