@@ -295,8 +295,8 @@ static void dump_sb_stats2(char *name, char race, struct ltd_stats *ltd) {
 
 int main(const int argc, const char *argv[]) {
 
-  struct statentry p;
-  int plf;
+  struct statentry *players, p;
+  int i, count;
   int race;
   char *who;
 
@@ -323,16 +323,16 @@ int main(const int argc, const char *argv[]) {
   getpath();
 
   if (argc == 2)
-    plf = open(argv[1], O_RDONLY, 0744);
-  else 
-    plf = open(PlayerFile, O_RDONLY, 0744);
+    snprintf(PlayerFile, FNAMESIZE, "%s", argv[1]);
+
+  count = loadplayers(&players);
 
   if (argc == 3)
     who = (char *)argv[2];
   else
     who = NULL;
 
-  if (plf <= -1) {
+  if (count < 0) {
 
     fprintf(stderr, "ltd_dump: can't open playerfile\n");
     exit(-1);
@@ -346,7 +346,9 @@ int main(const int argc, const char *argv[]) {
 
   dump_sb_header1();
 
-  while (read(plf, &p, sizeof(struct statentry)) > 1) {
+  for (i=0; i<count; i++) {
+
+    p = players[i];
 
     for (race=0; race<LTD_NUM_RACES; race++) {
 
@@ -360,18 +362,13 @@ int main(const int argc, const char *argv[]) {
 
   }
 
-  if (lseek(plf, 0, SEEK_SET) == -1) {
-
-    fprintf(stderr, "ltd_dump: lseek failed\n");
-    exit(-1);
-
-  }
-
   fprintf(fp, "\n");
 
   dump_sb_header2();
 
-   while (read(plf, &p, sizeof(struct statentry)) > 1) {
+  for (i=0; i<count; i++) {
+
+    p = players[i];
 
     for (race=0; race<LTD_NUM_RACES; race++) {
 
@@ -388,14 +385,9 @@ int main(const int argc, const char *argv[]) {
   fprintf(fp, "\n\n");
   fprintf(fp, "+LTD Extended Player Statistics Dump\n\n");
 
-  if (lseek(plf, 0, SEEK_SET) == -1) {
+  for (i=0; i<count; i++) {
 
-    fprintf(stderr, "ltd_dump: lseek failed\n");
-    exit(-1);
-
-  }
- 
-  while (read(plf, &p, sizeof(struct statentry)) > 1) {
+    p = players[i];
 
 
     for (race=0; race<LTD_NUM_RACES; race++) {
@@ -411,7 +403,7 @@ int main(const int argc, const char *argv[]) {
   }
 
 
-  close(plf);
+  free(players);
 
   return 0;
 

@@ -1249,16 +1249,20 @@ void do_password(char *comm, struct message *mess)
   }
 
   /* change the password */
-  changepassword(one);
+  if (!setpassword(me->p_pos, one)) {
+    pmessage(who, MINDIV, addr,
+             "Sorry, your password could not be changed!");
+    return;
+  }
 
   /* tell her we changed it */
   pmessage(who, MINDIV, addr,
            "Password changed to %s", one);
 
-  if (strlen(one) > 8) {
+  if (strlen(one) > NAME_LEN - 1) {
     pmessage(who, MINDIV, addr,
              "WARNING PASSWORD OVERLONG: "
-             "only the first eight letters are used!");
+             "only the first fifteen letters are used!");
   }
 }
 

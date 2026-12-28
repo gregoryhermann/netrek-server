@@ -246,7 +246,7 @@ int usleep(unsigned int microseconds);
 int gettimeofday(struct timeval *tv, void *timezone);
 long random(void);
 void srandom(unsigned int seed);
-char *crypt(const char *password, const char *salt);
+int getentropy(void *buf, size_t size);
 
 /* ---- the names that the server uses */
 

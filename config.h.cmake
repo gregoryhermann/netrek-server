@@ -56,7 +56,6 @@
 #cmakedefine HAVE_SYS_WAIT_H
 #cmakedefine HAVE_SYS_FILIO_H
 #cmakedefine HAVE_ERRNO_H
-#cmakedefine HAVE_CRYPT_H
 
 #cmakedefine SIZEOF_UNSIGNED_CHAR ${SIZEOF_UNSIGNED_CHAR}
 #cmakedefine SIZEOF_UNSIGNED_SHORT ${SIZEOF_UNSIGNED_SHORT}
@@ -143,7 +142,6 @@
 #cmakedefine HAVE_STRCHR
 #cmakedefine HAVE_RANDOM
 #cmakedefine HAVE_SRANDOM
-#cmakedefine HAVE_CRYPT
 
 
 // Platform dependent programs

@@ -229,7 +229,6 @@ char Daemon[FNAMESIZE];
 char Robot[FNAMESIZE];
 char LogFileName[FNAMESIZE];
 char PlayerFile[FNAMESIZE];
-char PlayerIndexFile[FNAMESIZE];
 char ConqFile[FNAMESIZE];
 char SysDef_File[FNAMESIZE];
 char Time_File[FNAMESIZE];

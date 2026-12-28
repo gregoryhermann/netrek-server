@@ -123,12 +123,13 @@ finished, to make sure LTD_STATS is defined.
 lib/tools/ directory.
 
 8. Change directory to the server root, and type "ltd_convert
-var/players var/players.new" then check the output for error messages.
+var/players var/players.db" then check the output for error messages.
 
-9. Type "ltd_dump var/players.new" and verify the output.
+9. Type "ltd_dump var/players.db" and verify the output.
 
-10. Replace the old "var/players" DB file with the "var/players.new"
-file.  Do not change the other game state files (such as planets).
+10. Passwords are not converted.  Set a new one for each player with
+"ntpasswd name password".  Do not change the other game state files (such
+as planets).
 
 11. Start the Vanilla server, login and check to make sure things are
 running OK.

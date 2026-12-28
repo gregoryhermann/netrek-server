@@ -76,10 +76,8 @@ AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[#include <sys/types.h>]], [[fd_set readMask
 AC_CHECK_HEADERS(unistd.h memory.h math.h stdlib.h)
 AC_CHECK_HEADERS(sys/timeb.h sys/ptyio.h sys/fcntl.h fcntl.h)
 AC_CHECK_HEADERS(ctype.h machine/endian.h sys/resource.h)
-AC_CHECK_HEADERS(sys/wait.h netinet/in.h sys/filio.h gdbm.h)
+AC_CHECK_HEADERS(sys/wait.h netinet/in.h sys/filio.h)
 AC_CHECK_HEADERS(ncurses.h)
-
-AC_CHECK_LIB(gdbm, gdbm_open, [LIBS="$LIBS -lgdbm"])
 
 AC_TYPE_PID_T
 AC_TYPE_UID_T
@@ -232,9 +230,6 @@ AC_CHECK_LIB(sun, main, [LIBS="$LIBS -lsun"])
 AC_CHECK_LIB(ipc, main, [LIBS="$LIBS -lipc"])
 AC_CHECK_LIB(shm, main, [LIBS="$LIBS -lshm"])
 AC_CHECK_LIB(stuff, main, [LIBS="$LIBS -lstuff"])
-
-AC_CHECK_LIB(crypt, crypt, [LIBCRYPT="-lcrypt"])
-AC_SUBST(LIBCRYPT)
 
 AC_CHECK_LIB(termcap, main, [LIBTERMCAP="-ltermcap"])
 AC_SUBST(LIBTERMCAP)

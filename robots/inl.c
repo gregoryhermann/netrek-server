@@ -1043,14 +1043,8 @@ int end_tourney()
     }
 
     sprintf(name, "%s.%d", PlayerFile, (int) tv.tv_sec);
-    if (rename(PlayerFile, name) != 0)
-      ERROR(1,("Rename of player file failed.\n"));
-
-#ifdef PLAYER_INDEX
-    sprintf(name, "%s.index", PlayerFile);
-    if (unlink(name) != 0)
-      ERROR(1,("Unlink of player index file failed.\n"));
-#endif
+    if (!copyplayers(name) || !saveplayers(NULL, 0))
+      ERROR(1,("Archive of player database failed.\n"));
 
     sprintf(name, "%s.%d", PlFile, (int) tv.tv_sec);
     if (rename(PlFile, name) != 0)

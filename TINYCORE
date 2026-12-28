@@ -47,14 +47,10 @@ mv ../netrekd.tcz .
 find usr -not -type d > netrekd.tcz.list
 rm -rf usr
 
-# needed libgdbm
-echo libgdbm.tcz > netrekd.tcz.dep
-
 # test usefulness on tc 2.10
 tce-load -w -i openssh
 cd /tmp/tce/optional
 scp james@dors:/tmp/package/netrekd .
-tce-load -w -i libgdbm
 tce-load netrekd
 
 # worked!  client connected fine.

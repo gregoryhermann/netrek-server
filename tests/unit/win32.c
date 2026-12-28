@@ -289,9 +289,6 @@ static void test_processes(const char *self)
         && errno == ENOENT);
   CHECK(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
   CHECK(fork() == -1 && errno == ENOSYS);
-  status = status_of(win32_spawnl(WIN32_QUIET, self, "test_win32", "crypt",
-                                  NULL));
-  CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 1);
 
   /* a signal without a handler ends a process, and kill() sees that */
   pid = win32_spawnl(0, self, "test_win32", "waiter", NULL);
@@ -488,10 +485,6 @@ static void test_others(void)
 int main(int argc, char **argv)
 {
   if (argc > 1 && strcmp(argv[1], "child") == 0) return child();
-  if (argc > 1 && strcmp(argv[1], "crypt") == 0) {
-    crypt("password", "salt");
-    return 0;
-  }
   if (argc > 1 && strcmp(argv[1], "args") == 0) return args(argc, argv);
   if (argc > 1 && strcmp(argv[1], "waiter") == 0) return waiter(0);
   if (argc > 1 && strcmp(argv[1], "catcher") == 0) return waiter(1);

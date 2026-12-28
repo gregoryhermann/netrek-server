@@ -6,20 +6,18 @@
  * General plan:
  *   1.  Read in an ASCII dump of a foreign .global.
  *   2.  Read in the local global stats.
- *   3.  Read in the local players' names, passwords, and stats.
+ *   3.  Read in the local players' names and stats.
  *   4.  Read in an ASCII dump of a foreign .players and for each player:
  *   4.a.  Normalize the planet, bombing, offense, and defense of the foreign
  *         players, so that each rating remains unchanged.  This normalization
  *         will be done by moving t-mode counts over to non-tmode (but keeping
  *         all counts nonnegative).
- *   4.b.1.  Write out duplicate foreign players whose passwords do not match
- *           to stdout.
- *   4.b.2.  Fold the stats of duplicate foreign players whose passwords match.
- *           Sum up kills, etc.  Determine new max kills and SB max kills.
- *           Determine new rank.
- *   4.c   Append (actually prepend) unique foreign players to local .players.
- *   4.d.  Write all local players back to .players, including those with
- *         folded stats.
+ *   4.b.  Write out foreign players whose names are already taken to stdout.
+ *         Passwords can't be compared, so nothing shows whether two players
+ *         of one name are the same person.
+ *   4.c   Append the other foreign players to the local players.
+ *   4.d.  Write all players back to the local player database.  The foreign
+ *         players have no password until one is set with ntpasswd.
  *
  * derived from scores.c, newscores.c by Kevin Smith
  */
@@ -36,15 +34,13 @@
 #include "data.h"
 #include "proto.h"
 
-#define DIFF_NAME -1
-#define DUP_NAME_DIFF_PASSWORD -2
 #define MAXBUFFER 512
 
 struct statentry play_entry;
 struct status *lstatus;
 struct status *fstatus;
 struct rawdesc *output=NULL;
-struct statentry *lplayers[10000]; /* up to 10000 local players */
+struct statentry *lplayers;
 int lplayercount = 0;
 
 void usage(void);
@@ -83,14 +79,12 @@ int main(int argc, char **argv)
 
 #else
     int fd;
-    int i;
     char buf[MAXBUFFER];
     float fplanets, farmsbomb, fkills, flosses;
     float temp;
     int delta;
     int fcount = 0;
     int dupcount = 0;
-    int foldcount = 0;
     char namebuf[NAME_LEN+1];
 
     if (argc>1) usage();
@@ -98,7 +92,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "Warning:  If you do not know how to use this program, break it now!\n");
     lstatus=(struct status *) malloc(sizeof(struct status));
     fstatus=(struct status *) malloc(sizeof(struct status));
-    scanf("%10ld %10d %10d %10d %10d %10lf\n", 
+    scanf("%10ld %10d %10d %10d %10d %lf\n",
 	(long int *) &fstatus->time, 
 	&fstatus->planets, 
 	&fstatus->armsbomb, 
@@ -155,12 +149,6 @@ int main(int argc, char **argv)
     
     read_lplayers();
 
-    fd = open(PlayerFile, O_WRONLY|O_CREAT|O_TRUNC, 0600);
-    if (fd < 0) {
-	perror(PlayerFile);
-	exit(1);
-    }
-
     fprintf(stderr, "Processing foreign players...\n");
     while (fgets(buf, MAXBUFFER, stdin)) {
 	if (strlen(buf) > 0) buf[strlen(buf)-1] = '\0';
@@ -169,7 +157,6 @@ int main(int argc, char **argv)
 	trimblanks(buf+129);
 	strcpy(play_entry.name, buf);
 	fcount++;
-	strcpy(play_entry.password, buf+17);
 	strcpy(play_entry.stats.st_keymap, buf+34);
 	sscanf(buf+130, " %d %lf %d %d %d %d %d %d %d %d %d %d %d %d %d %lf %ld %d\n",
 	    &play_entry.stats.st_rank,
@@ -216,15 +203,13 @@ int main(int argc, char **argv)
 
 	play_entry.stats.st_lastlogin = time(NULL);
 
-	i = dumbsearch(&play_entry);
-	switch (i) {
-	  case DUP_NAME_DIFF_PASSWORD:
+	if (dumbsearch(&play_entry)) {
 	    dupcount++;
 	    strcpy(namebuf, play_entry.name);
 	    strcat(namebuf, "_");
 	    printf("%-16.16s %-16.16s %-96.96s %1d %9.2lf %7d %7d %7d %7d %7d %7d %7d %7d %7d %7d %7d %7d %7d %9.2lf %9ld %7d\n",
 		   namebuf,
-		   play_entry.password,
+		   "XXXXXXXXXXXXXXX",
 		   play_entry.stats.st_keymap,
 		   play_entry.stats.st_rank,
 		   play_entry.stats.st_maxkills,
@@ -244,48 +229,24 @@ int main(int argc, char **argv)
 		   play_entry.stats.st_sbmaxkills,
 		   play_entry.stats.st_lastlogin,
 		   play_entry.stats.st_flags);
-	    break;
-	  case DIFF_NAME:	/* append (actually, prepend) */
-	    write(fd, (char *) &play_entry, sizeof(struct statentry));
-	    break;
-	  default: /* fold stats together */
-	    foldcount++;
-
-	    lplayers[i]->stats.st_maxkills = MAX(lplayers[i]->stats.st_maxkills, play_entry.stats.st_maxkills);
-
-	    lplayers[i]->stats.st_kills +=play_entry.stats.st_kills;
-	    lplayers[i]->stats.st_losses += play_entry.stats.st_losses;
-	    lplayers[i]->stats.st_armsbomb += play_entry.stats.st_armsbomb;
-	    lplayers[i]->stats.st_planets += play_entry.stats.st_planets;
-	    lplayers[i]->stats.st_ticks += play_entry.stats.st_ticks;
-	    lplayers[i]->stats.st_tkills += play_entry.stats.st_tkills;
-	    lplayers[i]->stats.st_tlosses += play_entry.stats.st_tlosses;
-	    lplayers[i]->stats.st_tarmsbomb += play_entry.stats.st_tarmsbomb;
-	    lplayers[i]->stats.st_tplanets += play_entry.stats.st_tplanets;
-	    lplayers[i]->stats.st_tticks += play_entry.stats.st_tticks;
-	    lplayers[i]->stats.st_sbkills += play_entry.stats.st_sbkills;
-	    lplayers[i]->stats.st_sblosses += play_entry.stats.st_sblosses;
-	    lplayers[i]->stats.st_sbticks += play_entry.stats.st_sbticks;
-
-	    lplayers[i]->stats.st_lastlogin = play_entry.stats.st_lastlogin;
-
-	    lplayers[i]->stats.st_sbmaxkills = MAX(lplayers[i]->stats.st_sbmaxkills, play_entry.stats.st_sbmaxkills);
-
-	    lplayers[i]->stats.st_rank = MAX(lplayers[i]->stats.st_rank, play_entry.stats.st_rank);
-	    
-	    break;
-	}			/* end switch */
+	} else {
+	    lplayers = realloc(lplayers,
+			       (lplayercount + 1) * sizeof(*lplayers));
+	    if (lplayers == NULL) {
+		perror("mergescores");
+		exit(1);
+	    }
+	    lplayers[lplayercount++] = play_entry;
+	}
     }				/* end while */
 
-    fprintf(stderr, "Rewriting local/folded players...\n");
-    for (i = 0; i < lplayercount; i++) {
-	write(fd, (char *) lplayers[i], sizeof(struct statentry));
+    if (!saveplayers(lplayers, lplayercount)) {
+	fprintf(stderr, "mergescores: nothing was saved\n");
+	exit(1);
     }
 
-    fprintf(stderr, "Done!  %d entries appended/folded (%d folded).\n",
-	    fcount - dupcount , foldcount);
+    fprintf(stderr, "Done!  %d entries appended.\n", fcount - dupcount);
     fprintf(stderr, "%d entries not appended, written to stdout.\n", dupcount);
-    close(fd);
 
 #endif /* LTD_STATS */
 
@@ -294,24 +255,9 @@ int main(int argc, char **argv)
 
 void read_lplayers(void)
 {
-    int lfd;
-
     fprintf(stderr, "Reading in local players.\n");
-    lfd = open(PlayerFile, O_RDONLY);
-    if (lfd < 0) {
-	perror(PlayerFile);
-	exit(1);
-    }
-
-    lplayercount = 0;
-    for (;;) {
-	lplayers[lplayercount] = (struct statentry *) malloc(sizeof(struct statentry));
-	if (read(lfd,
-		 (char *) lplayers[lplayercount],
-		 sizeof(struct statentry)) != sizeof(struct statentry))
-	    break;
-	lplayercount++;
-    }
+    lplayercount = loadplayers(&lplayers);
+    if (lplayercount < 0) exit(1);
     fprintf(stderr, "%4d local players read...\n", lplayercount);
 }
 
@@ -319,14 +265,10 @@ int dumbsearch(struct statentry *p)
 {
     register int i;
     for (i = 0; i < lplayercount; i++) {
-	if (strcmp(p->name, lplayers[i]->name) == 0) {
-	    if (strcmp(p->password, lplayers[i]->password) == 0)
-		return i;
-	    else
-		return DUP_NAME_DIFF_PASSWORD;
-	}
+	if (strcmp(p->name, lplayers[i].name) == 0)
+	    return 1;
     }
-    return DIFF_NAME;
+    return 0;
 }
 
 void usage(void)

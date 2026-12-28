@@ -15,7 +15,7 @@ int get_line(WINDOW *w, int row, int col, int width, char *buf);
 #define POP_DELAY	2
 
 /* default players and global files (from ntserv/defs.h) */
-#define PLAYERFILE	LOCALSTATEDIR"/players"
+#define PLAYERFILE	LOCALSTATEDIR"/players.db"
 #define GLOBAL		LOCALSTATEDIR"/global"
 
 /* main window */

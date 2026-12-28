@@ -113,7 +113,6 @@ SIZE(ltd_spacket, 324);
 SIZE(status, 40);
 SIZE(ltd_stats, 324);
 SIZE(stats, 2700);
-SIZE(statentry, 2732);
 AT(status, armsbomb, 8);
 AT(status, timeprod, 28);
 AT(status, gameup, 36);

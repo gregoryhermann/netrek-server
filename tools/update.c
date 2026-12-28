@@ -22,6 +22,7 @@
 #include "defs.h"
 #include "struct.h"
 #include "data.h"
+#include "proto.h"
 #include "patchlevel.h"
 #include "version.h"
 
@@ -730,7 +731,8 @@ void scores(int mode, FILE *out)
     int fd;
     static struct player j;
     struct rawdesc *temp, *temp1;
-    int i;
+    struct statentry *list;
+    int i, count;
     int lastrank= -1;
 
     if (out==NULL) {
@@ -749,11 +751,8 @@ void scores(int mode, FILE *out)
     if (read(fd, (char *) status, sizeof(struct status)) == -1)
         perror("scores: global read");
     close(fd);
-    fd = open(PlayerFile, O_RDONLY, 0777);
-    if (fd < 0) {
-	perror(PlayerFile);
-	return;
-    }
+    count = loadplayers(&list);
+    if (count < 0) return;
 
 
     if (!mode) {
@@ -765,9 +764,8 @@ void scores(int mode, FILE *out)
     else
 	fprintf(out,"    Name               Hours   Ratings   DI    Last login\n");
 
-    i= -1;
-    while (read(fd, (char *) &play_entry, sizeof(struct statentry)) == sizeof(struct statentry)) {
-	i++;
+    for (i = 0; i < count; i++) {
+	play_entry = list[i];
 	j.p_stats = play_entry.stats;
 #ifdef LTD_STATS
 #ifndef LTD_PER_RACE
@@ -815,7 +813,7 @@ void scores(int mode, FILE *out)
         addNewPlayer(play_entry.name, &(j), mode);
 
     }
-    close(fd);
+    free(list);
     temp=output;
     i=0;
     while ( (temp!=NULL) && (i<TOP) ){

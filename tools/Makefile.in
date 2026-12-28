@@ -32,7 +32,6 @@ SRCS = ${srcdir}/ban.c ${srcdir}/getpath.c \
 	${srcdir}/fun.c ${srcdir}/xtkill.c ${srcdir}/keyman.c \
 	${srcdir}/nuke.c ${srcdir}/metaget.c \
 	${srcdir}/update.c \
-	${srcdir}/sortdb.c \
 	${srcdir}/ntpasswd.c \
 	${srcdir}/setgame.c ${srcdir}/setplanet.c ${srcdir}/setteam.c \
 	${srcdir}/setship.c ${srcdir}/delist.c
@@ -40,7 +39,7 @@ SRCS = ${srcdir}/ban.c ${srcdir}/getpath.c \
 EXECS =	ban getpath blotpassword mess message newscores planets players \
 	scores \
         setgalaxy stat trimscores watchmes xtkill \
-        mergescores keyman updated fun sortdb cambot \
+        mergescores keyman updated fun cambot \
         ntpasswd ltd_dump ltd_dump_html ltd_convert nuke metaget \
 	setgame setplanet setteam setship delist
 
@@ -87,7 +86,6 @@ install: $(EXECS)
 	$(INSTALLPROG) $(INSTALLOPTS) mergescores $(DESTDIR)$(LIBDIR)/tools/mergescores
 	$(INSTALLPROG) $(INSTALLOPTS) keyman $(DESTDIR)$(LIBDIR)/tools/keyman
 	$(INSTALLPROG) $(INSTALLOPTS) fun $(DESTDIR)$(LIBDIR)/tools/fun
-	$(INSTALLPROG) $(INSTALLOPTS) sortdb $(DESTDIR)$(LIBDIR)/tools/sortdb
 	$(INSTALLPROG) $(INSTALLOPTS) ntpasswd $(DESTDIR)$(LIBDIR)/tools/ntpasswd
 	$(INSTALLPROG) $(INSTALLOPTS) ltd_dump $(DESTDIR)$(LIBDIR)/tools/ltd_dump
 	$(INSTALLPROG) $(INSTALLOPTS) ltd_dump_html $(DESTDIR)$(LIBDIR)/tools/ltd_dump_html
@@ -109,11 +107,8 @@ install: $(EXECS)
 cambot: cambot.o $(OBJS)
 	$(CC) -o $@ $(CFLAGS) ${LDFLAGS} cambot.o $(OBJS) $(RSA_LIB) $(LIBS)
 
-sortdb: sortdb.o
-	$(CC) -o $@ $(CFLAGS) ${LDFLAGS} sortdb.o
-
 ntpasswd: ntpasswd.o $(OBJS)
-	$(CC) -o $@ $(CFLAGS) ${LDFLAGS} ntpasswd.o $(OBJS) $(LIBCRYPT) -lgdbm
+	$(CC) -o $@ $(CFLAGS) ${LDFLAGS} ntpasswd.o $(OBJS)
 
 mess: mess.o $(OBJS)
 	$(CC) -o $@ $(CFLAGS) ${LDFLAGS} mess.o $(OBJS) $(LIBS)
@@ -173,7 +168,7 @@ ltd_dump: ltd_dump.o
 	$(CC) $(CFLAGS) ${LDFLAGS} -o ltd_dump ltd_dump.o $(OBJS)
 
 ltd_dump_html: ltd_dump_html.o
-	$(CC) $(CFLAGS) ${LDFLAGS} -o ltd_dump_html ltd_dump_html.o $(OBJS) $(LIBCRYPT) -lgdbm
+	$(CC) $(CFLAGS) ${LDFLAGS} -o ltd_dump_html ltd_dump_html.o $(OBJS)
 
 ltd_convert: ltd_convert.o
 	$(CC) $(CFLAGS) ${LDFLAGS} -o ltd_convert ltd_convert.o $(OBJS)

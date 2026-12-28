@@ -35,14 +35,16 @@ void clue_check(void);
 void coup(void);
 
 /* db.c */
-int findplayer(char *namePick, struct statentry *player, int exhaustive);
+int findplayer(const char *name, struct statentry *player);
+int checkpassword(int id, const char *password);
+int setpassword(int id, const char *password);
+void savestats_of(const struct player *player);
 void savestats(void);
 #define NEWPLAYER_EXISTS (-2)
-int newplayer(struct statentry *player);
-char *crypt_player_raw(const char *password, const char *name);
-char *crypt_player(const char *password, const char *name);
-void changepassword(char *passPick);
-void savepass(const struct statentry *);
+int newplayer(const struct statentry *player, const char *password);
+int loadplayers(struct statentry **players);
+int saveplayers(const struct statentry *players, int count);
+int copyplayers(const char *name);
 
 /* death.c */
 void death(void);

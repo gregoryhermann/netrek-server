@@ -12,6 +12,7 @@
 #include "defs.h"
 #include "struct.h"
 #include "data.h"
+#include "proto.h"
 
 /* There is a time bias towards people with at least 4 hours of play... */
 #define TIMEBIAS 4
@@ -21,8 +22,6 @@ int daysold = 28;
 extern double sqrt(double);
 
 struct rawdesc;
-
-extern void getpath(void);
 
 void cumestats(struct rawdesc *new);
 void fixkeymap(char *s);
@@ -49,6 +48,9 @@ double stdoffense = 0.0;
 double stddefense = 0.0;
 double stdplanets = 0.0;
 double stdbombing = 0.0;
+
+/* fills the column where dumps used to have the encrypted password */
+#define NO_PASSWORD "XXXXXXXXXXXXXXX"
 
 struct statentry play_entry;
 struct rawdesc *output=NULL;
@@ -157,7 +159,7 @@ static void dump_ltd_entry(char *namebuf, struct statentry *e)
 
     printout("%-16.16s %-16.16s %-96.96s %d %ld %d",
 	namebuf,
-	e->password,
+	NO_PASSWORD,
 	e->stats.st_keymap,
 	e->stats.st_rank,
 	(long) e->stats.st_lastlogin,
@@ -303,7 +305,8 @@ int main(int argc, char **argv)
     static struct player j;
 #endif
     struct rawdesc *temp;
-    int i;
+    struct statentry *list;
+    int i, count;
     double totalTime=0;
     char namebuf[NAME_LEN+1];
 
@@ -340,11 +343,8 @@ int main(int argc, char **argv)
     }
     read(fd, (char *) status, sizeof(struct status));
     close(fd);
-    fd = open(PlayerFile, O_RDONLY, 0777);
-    if (fd < 0) {
-	perror(PlayerFile);
-	exit(1);
-    }
+    count = loadplayers(&list);
+    if (count < 0) exit(1);
     switch(mode) {
     case 'O':
     case 'o':
@@ -396,9 +396,8 @@ int main(int argc, char **argv)
 	break;
     }
 
-    i= -1;
-    while (read(fd, (char *) &play_entry, sizeof(struct statentry)) == sizeof(struct statentry)) {
-	i++;
+    for (i = 0; i < count; i++) {
+	play_entry = list[i];
 #ifndef LTD_STATS
 	j.p_stats = play_entry.stats;
 	if (j.p_stats.st_tticks<1) j.p_stats.st_tticks=1;
@@ -456,15 +455,6 @@ int main(int argc, char **argv)
 #endif /* LTD_STATS */
 	default:
 	case 'X':
-	    {
-		unsigned erase_password;
-		for (erase_password = 0;
-		     erase_password < sizeof (play_entry.password);
-		     erase_password++)
-		    play_entry.password[erase_password] = 'X';
-		play_entry.password[sizeof (play_entry.password) - 1] = '\0';
-	    }
-	    // Fall through
 	case 'A':
 	    strcpy(namebuf, play_entry.name);
 	    strcat(namebuf, "_");
@@ -477,7 +467,7 @@ int main(int argc, char **argv)
 	    printout("%-16.16s %-16.16s %-96.96s %1d %9.2lf %7d %7d %7d %7d %7d %7d %7d %7d %7d %7d %7d %7d %7d %9.2lf %9ld %7d\n",
 #endif
 		namebuf,
-		play_entry.password,
+		NO_PASSWORD,
 		play_entry.stats.st_keymap,
 		play_entry.stats.st_rank,
 		play_entry.stats.st_maxkills,
@@ -506,7 +496,7 @@ int main(int argc, char **argv)
 	    break;
 	}
     }
-    close(fd);
+    free(list);
     if (mode=='T') {
 	printout("Total play time for this game has been at least %ld seconds\n",
 	    totalTime);

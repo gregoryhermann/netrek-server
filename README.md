@@ -5,7 +5,7 @@ This is the Vanilla Netrek Server.
 ## Install Dependencies
 
 ```
-apt install libtool libgdbm-dev
+apt install libtool
 ```
 
 ## Clone and Build

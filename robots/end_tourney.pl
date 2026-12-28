@@ -114,7 +114,7 @@ if ($isdst) {
 $endtimestr = "<b>$weekdays[$wday] $months[$mon] $mday ". ($year + 1900) .
     "</b> at <b>$hour:$min $ampm $tz</b>";
 
-system("./tools/ltd_dump `./tools/getpath --localstatedir`/players." . $id . " > $inputfile");
+system("./tools/ltd_dump `./tools/getpath --localstatedir`/players.db." . $id . " > $inputfile");
 
 open (INPUT,"$inputfile");
 open (OUTPUT,">$outputfile");

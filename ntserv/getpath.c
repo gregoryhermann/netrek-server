@@ -68,7 +68,6 @@ void getpath()
   snprintf(Robot,x,"%s/%s",g->libdir,N_ROBOT);
   snprintf(LogFileName,x,"%s/%s",g->localstatedir,N_LOGFILENAME);
   snprintf(PlayerFile,x,"%s/%s",g->localstatedir,N_PLAYERFILE);
-  snprintf(PlayerIndexFile,x,"%s/%s",g->localstatedir,N_PLAYERINDEXFILE);
   snprintf(ConqFile,x,"%s/%s",g->localstatedir,N_CONQFILE);
   snprintf(SysDef_File,x,"%s/%s",g->sysconfdir,N_SYSDEF_FILE);
   snprintf(Time_File,x,"%s/%s",g->sysconfdir,N_TIME_FILE);

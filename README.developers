@@ -18,10 +18,6 @@ Setting up a Build Environment
 
         apt-get install build-essential libtool autoconf automake
 
-    you need certain software dependencies.
-
-        apt-get install libgdbm-dev
-
     for RSA client verification, which also needs the res-rsa source
     in res-rsa/, you need GMP.
 

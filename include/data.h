@@ -259,7 +259,6 @@ extern char Daemon[FNAMESIZE];
 extern char Robot[FNAMESIZE];
 extern char LogFileName[FNAMESIZE];
 extern char PlayerFile[FNAMESIZE];
-extern char PlayerIndexFile[FNAMESIZE];
 extern char ConqFile[FNAMESIZE];
 extern char SysDef_File[FNAMESIZE];
 extern char Time_File[FNAMESIZE];
