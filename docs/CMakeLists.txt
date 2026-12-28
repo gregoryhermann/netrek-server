@@ -68,7 +68,8 @@ FOREACH (dir ${empty_VAR_DIRS})
 	INSTALL (DIRECTORY DESTINATION var/${dir})
 ENDFOREACH (dir)
 
+# as in Makefile.in, so that a file already installed keeps its contents
 FOREACH (empty ${empty_FILES})
-	EXECUTE_PROCESS (COMMAND ${CMAKE_COMMAND} -E touch ${empty})
-  	INSTALL (FILES ${CMAKE_BINARY_DIR}/${empty} DESTINATION etc)
+	INSTALL (CODE "FILE (TOUCH
+		\"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/etc/${empty}\")")
 ENDFOREACH (empty)
