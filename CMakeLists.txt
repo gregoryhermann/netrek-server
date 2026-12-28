@@ -1,18 +1,16 @@
 ### Required cmake version
-CMAKE_MINIMUM_REQUIRED(VERSION 2.4.0)
+CMAKE_MINIMUM_REQUIRED(VERSION 3.21)
 
 ### Pretty colors!
 SET(CMAKE_COLOR_MAKEFILE ON)
 
-if(COMMAND cmake_policy)
-  cmake_policy(SET CMP0003 NEW)
-endif(COMMAND cmake_policy)
-
 ### Let me see the command line
 SET (CMAKE_VERBOSE_MAKEFILE OFF)
 
-### Debug build please
-set(CMAKE_BUILD_TYPE Debug)
+### Debug build unless told otherwise
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Debug)
+endif()
 
 # Put the include dirs which are in the source or build tree
 # before all other include dirs, so the headers in the sources
@@ -22,6 +20,15 @@ set(CMAKE_INCLUDE_DIRECTORIES_PROJECT_BEFORE ON)
 
 project(netrek-server C)
 set(VERSION "2.16")
+
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON)
+OPTION(NETREK_WIN32_FULL "on Windows, try to build the whole server" OFF)
+if(MSVC)
+  add_compile_options(/W3 /utf-8)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN)
+endif()
 
 ### Command line options
 
@@ -35,9 +42,7 @@ OPTION(VERBOSE "show cmake command line" OFF)
 OPTION(RSA "build with RSA components on" OFF)
 
 # cmake -DINL:BOOLEAN=True variable names is case sensitive!
-# Set INL to 0 (zero) since cmake wants to default to a string (OFF)
 OPTION(INL "build INL server" OFF)
-SET (INL 0)
 
 IF (VERBOSE)
 	SET (CMAKE_VERBOSE_MAKEFILE ON)
@@ -47,6 +52,7 @@ ENDIF (VERBOSE)
 
 ### Our own modules
 set(CMAKE_MODULE_PATH
+  ${CMAKE_SOURCE_DIR}/cmake
   ${CMAKE_SOURCE_DIR}/cmake/Modules
 )
 
@@ -77,9 +83,7 @@ IF (UNIX)
 		)
 	ENDIF (APPLE)
 ELSE (UNIX)
-	IF (WIN32)
-		MESSAGE(STATUS "Good luck!")
-	ENDIF (WIN32)
+	MESSAGE(STATUS "Windows")
 ENDIF (UNIX)
 
 ### Setup short variable path names
@@ -91,48 +95,10 @@ set(MANDIR ${MAN_INSTALL_DIR})
 set(DATADIR ${DATA_INSTALL_DIR})
 set(LIBDIR ${LIB_INSTALL_DIR})
 
-### Type checks
-CHECK_TYPE_SIZE ("int" SIZEOF_SIGNED_INT)
-CHECK_TYPE_SIZE ("unsigned int" SIZEOF_UNSIGNED_INT)
-CHECK_TYPE_SIZE ("signed long" SIZEOF_SIGNED_LONG)
-CHECK_TYPE_SIZE ("unsigned long" SIZEOF_UNSIGNED_LONG)
-CHECK_TYPE_SIZE ("unsigned long long" SIZEOF_UNSIGNED_LONG_LONG)
+### Portable settings, shared with configure
+INCLUDE (NetrekConfig)
 
-### Header checks
-CHECK_INCLUDE_FILE (stdlib.h HAVE_STDLIB_H)
-CHECK_INCLUDE_FILE (sys/types.h HAVE_SYS_TYPES_H)
-CHECK_INCLUDE_FILE (inttypes.h HAVE_INTTYPES_H)
-CHECK_INCLUDE_FILE (unistd.h HAVE_UNISTD_H)
-CHECK_INCLUDE_FILE (string.h HAVE_STRING_H)
-CHECK_INCLUDE_FILE (sys/fcntl.h HAVE_SYS_FCNTL_H)
-CHECK_INCLUDE_FILE (sys/select.h HAVE_SYS_SELECT_H)
-CHECK_INCLUDE_FILE (sys/wait.h HAVE_SYS_WAIT_H)
-CHECK_INCLUDE_FILE (sys/filio.h HAVE_SYS_FILIO_H)
-CHECK_INCLUDE_FILE (errno.h HAVE_ERRNO_H)
-CHECK_INCLUDE_FILE (crypt.h HAVE_CRYPT_H)
-
-### Function checks (NB: Really needed? )
-CHECK_FUNCTION_EXISTS(usleep HAVE_USLEEP) 
-CHECK_FUNCTION_EXISTS(wait3 HAVE_WAIT3) 
-CHECK_FUNCTION_EXISTS(strncpy HAVE_STRNCPY) 
-CHECK_FUNCTION_EXISTS(signal HAVE_SIGNAL) 
-CHECK_FUNCTION_EXISTS(pause HAVE_PAUSE) 
-CHECK_FUNCTION_EXISTS(sigsetmask HAVE_SIGSETMASK) 
-CHECK_FUNCTION_EXISTS(memcmp HAVE_MEMCMP) 
-CHECK_FUNCTION_EXISTS(memcpy HAVE_MEMCPY) 
-CHECK_FUNCTION_EXISTS(memset HAVE_MEMSET) 
-CHECK_FUNCTION_EXISTS(strchr HAVE_STRCHR) 
-CHECK_FUNCTION_EXISTS(strrchr HAVE_STRRCHR) 
-CHECK_FUNCTION_EXISTS(random HAVE_RANDOM) 
-CHECK_FUNCTION_EXISTS(srandom HAVE_SRANDOM) 
-CHECK_FUNCTION_EXISTS(usleep HAVE_USLEEP) 
-CHECK_FUNCTION_EXISTS(ioctl HAVE_IOCTL) 
-CHECK_FUNCTION_EXISTS(setpgrp HAVE_SETPGRP) 
-
-CHECK_FUNCTION_EXISTS(crypt HAVE_CRYPT)
-IF (NOT HAVE_CRYPT)
-    CHECK_LIBRARY_EXISTS(crypt crypt "" HAVE_LIBCRYPT)
-ENDIF (NOT HAVE_CRYPT)
+CHECK_LIBRARY_EXISTS (crypt crypt "" HAVE_LIBCRYPT)
 
 ### Library checks
 FIND_PACKAGE (GDBM)
@@ -154,44 +120,23 @@ FIND_PROGRAM (XBIFF_EXECUTABLE
     	DOC "xbiff executable"
 )
 
-IF (INL)
-	ADD_DEFINITIONS (
-		"-DINL=1"
-		"-DLTD_PER_RACE"
-		"-DPKEY=129"
-#		"-DLTD_STATS" 		# Default, see ADD_DEFINITIONS below
-	)
-	SET (INL 1)
-	MESSAGE (STATUS "Building INL Server")
-ENDIF (INL)
-
-### Defined in include/config.h.in but looks to always be on?
-
 IF (RSA)
-	ADD_DEFINITIONS("-DRSA -DSHOW_RSA")
+	ADD_DEFINITIONS("-DRSA")
 	MESSAGE (STATUS "Building with RSA components active")
 ENDIF (RSA)
 
-ADD_DEFINITIONS(
-	"-DSERVER"				# Required
-	"-DSVERS"				# Required
-	"-DLTD_STATS"			# Required
-	"-DFEATURES"
-	"-DFEATURE_PACKETS"
-	"-DPING"
-	"-DRCD"
-	"-DCHECKMESG"
-	"-DPRETSERVER"
-#    ${ZLIB_DEFINITIONS}
-)
-
-INCLUDE_DIRECTORIES (
-#    ${ZLIB_INCLUDE_DIR}
-)
-
 message(STATUS "Version: ${VERSION}")
 
-CONFIGURE_FILE (${CMAKE_CURRENT_SOURCE_DIR}/config.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config.h)
+### Tests of the parts that every port depends on
+ENABLE_TESTING ()
+ADD_SUBDIRECTORY (tests/unit)
+
+### The rest is not ported to Windows yet
+IF (WIN32 AND NOT NETREK_WIN32_FULL)
+	MESSAGE (STATUS "Windows: building the portability tests only, "
+		"set NETREK_WIN32_FULL to try the server")
+	RETURN ()
+ENDIF ()
 
 # do_library do_server rules
 ADD_SUBDIRECTORY (ntserv)
@@ -217,8 +162,12 @@ ENDIF(RSA)
 # do_rsa_utilities
 ADD_SUBDIRECTORY (keycomp)
 
-# do_xsg?
-ADD_SUBDIRECTORY (xsg)
+# do_xsg
+# it does not link, as it and libnetrek.a define the same variables
+OPTION(XSG "build the X11 galaxy viewer" OFF)
+IF (XSG)
+	ADD_SUBDIRECTORY (xsg)
+ENDIF (XSG)
 
 # do_pledit
 ADD_SUBDIRECTORY (pledit)

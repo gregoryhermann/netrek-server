@@ -101,24 +101,11 @@ IF (HAVE_LIBRSA)
 	SET (RSA_LIBRARIES rsa-gmp)
 ENDIF (HAVE_LIBRSA)
 
-### Sources activated via Defines
-if (TRIPLE_PLANET_MAYHEM)
-	set(BALANCE balance.c)
-endif (TRIPLE_PLANET_MAYHEM)
-
-if (RSA)
-	set(RSA_KEY rsa_key.c)
-endif (RSA)
-
-if (STURGEON)
-	set(STURGEON sturgeon.c)
-endif (STURGEON)
-
 ### Equivalent to L_OBJS from Makefile.in
 ADD_LIBRARY (netrek STATIC 
 	advertise.c
 	alarm.c 
-	${BALANCE}
+	balance.c
 	bans.c 
 	bay.c 
 	blog.c 
@@ -144,7 +131,7 @@ ADD_LIBRARY (netrek STATIC
 	ping.c 
 	planet.c 
 	plasma.c 
-	${RSA_KEY}
+	rsa_key.c
 	reserved.c 
 	salt.c 
 	slotmaint.c
@@ -154,7 +141,7 @@ ADD_LIBRARY (netrek STATIC
 	socket.c 
 	solicit.c 
 	startrobot.c 
-	${STURGEON}
+	sturgeon.c
 	sysdefaults.c 
 	torp.c 
 	transwarp.c 
@@ -162,6 +149,14 @@ ADD_LIBRARY (netrek STATIC
 	warning.c
 )
 
+
+### What users of the library need, in a static build
+FIND_LIBRARY (RESOLV_LIBRARY resolv)
+TARGET_LINK_LIBRARIES (netrek PUBLIC
+	$<$<BOOL:${GDBM_FOUND}>:${GDBM_LIBRARIES}>
+	$<$<BOOL:${RESOLV_LIBRARY}>:${RESOLV_LIBRARY}>
+	$<$<BOOL:${MATH_LIBRARIES}>:${MATH_LIBRARIES}>
+)
 
 ### ntserv linker instructions
 ADD_EXECUTABLE (    

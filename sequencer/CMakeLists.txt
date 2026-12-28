@@ -19,6 +19,7 @@ configure_file(
 SET (sequencer_SOURCES
 	sequencer.c 
 	${CMAKE_CURRENT_BINARY_DIR}/commands_sequencer.c
+	../robots/roboshar.c
 )
 
 ### sequencer

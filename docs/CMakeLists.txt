@@ -69,6 +69,6 @@ FOREACH (dir ${empty_VAR_DIRS})
 ENDFOREACH (dir)
 
 FOREACH (empty ${empty_FILES})
-	EXECUTE_PROCESS (COMMAND ${CMAKE_COMMAND} -E touch ${empty})
+	FILE (TOUCH ${CMAKE_BINARY_DIR}/${empty})
   	INSTALL (FILES ${CMAKE_BINARY_DIR}/${empty} DESTINATION etc)
 ENDFOREACH (empty)

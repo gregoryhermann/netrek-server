@@ -4,6 +4,7 @@
  * Kevin P. Smith 1/29/89
  */
 #include "copyright2.h"
+#include "packed.h"
 #include "ltd_stats.h"
 
 #define STATUS_TOKEN	"\t@@@"		/* ATM */
@@ -1110,6 +1111,7 @@ struct generic_32_spacket_a { /* SP_GENERIC_32 py-struct "b1sHH26x" #32 */
     /* NOTE: this version didn't use network byte order for the shorts */
 };
 #define GENERIC_32_VERSION_A 1
+PACKED_BEGIN
 struct generic_32_spacket_b { /* SP_GENERIC_32 py-struct "!b1sHbHBBsBsBB18x" #32 */
     char        type;
     char        version;        /* alphabetic, 0x60 + version */
@@ -1124,7 +1126,8 @@ struct generic_32_spacket_b { /* SP_GENERIC_32 py-struct "!b1sHbHBBsBsBB18x" #32
     u_char      starbase_remain;         /* starbase reconstruction, mins   */
     u_char      team_remain;             /* team surrender time, seconds    */
     char        pad1[18];
-} __attribute__ ((packed));
+} PACKED_ATTR;
+PACKED_END
 #define GENERIC_32_VERSION_B 2
 #define GENERIC_32_VERSION GENERIC_32_VERSION_B /* default */
 
@@ -1190,6 +1193,7 @@ struct rank_spacket { /* SP_RANK py-struct pending #61 */
 
 #define LTD_VERSION 'a' /* version for SP_LTD packet */
 
+PACKED_BEGIN
 struct ltd_spacket { /* SP_LTD py-struct pending #62 */
     char        type;
     char        version;
@@ -1274,4 +1278,5 @@ struct ltd_spacket { /* SP_LTD py-struct pending #62 */
     unsigned int wsw;   /* weap smack hit wall, weapons.plasma.wall */
     unsigned int wsdi;  /* weap smack damage inflicted, weapons.plasma.damage.inflicted */
     unsigned int wsdt;  /* weap smack damage taken, weapons.plasma.damage.taken */
-} __attribute__ ((packed));
+} PACKED_ATTR;
+PACKED_END

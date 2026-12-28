@@ -1,0 +1,53 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libtool libgdbm-dev libncurses-dev
+      - name: CMake build and tests
+        run: |
+          cmake -S . -B build
+          cmake --build build -j
+          ctest --test-dir build --output-on-failure
+      - name: Autotools build
+        run: |
+          ./autogen.sh
+          ./configure --prefix="$PWD/here"
+          make
+
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: Portability tests
+        run: |
+          cmake -S . -B build -G "Visual Studio 18 2026" -A x64
+          cmake --build build --config Release
+          ctest --test-dir build -C Release --output-on-failure
+
+  # Not expected to pass yet.  Its log is the list of what is left to port.
+  windows-full:
+    runs-on: windows-2025
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Try to build the whole server
+        run: |
+          cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DNETREK_WIN32_FULL=ON
+          cmake --build build --config Release -- /m /fl "/flp:logfile=build.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-build-log
+          path: build.log
+          if-no-files-found: ignore
