@@ -306,7 +306,8 @@ void R_ProcMessage(char *message, unsigned char flags, unsigned char from, unsig
 #endif
 
    if((flags & MINDIV) || std){
-     if(!strcmp(me->p_login, PRE_T_ROBOT_LOGIN)
+     if(from < MAXPLAYER && to < MAXPLAYER
+         && !strcmp(me->p_login, PRE_T_ROBOT_LOGIN)
          && players[from].p_team != players[to].p_team) {
        sendMessage("Try pushing around your own team punk.", MINDIV, from);
        return;

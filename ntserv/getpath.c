@@ -145,7 +145,11 @@ void setpath()
   }
 
   /* compose the new PATH by prefixing existing PATH with LIBDIR references */
+#ifdef _WIN32
+  siz = snprintf(new, len, "%s;%s;%s/tools;%s",
+#else
   siz = snprintf(new, len, "%s:%s:%s/tools:%s", 
+#endif
                  BINDIR, LIBDIR, LIBDIR, old);
   if (siz > len) {
     fprintf(stderr, "setpath: snprintf: exceeded allocated buffer\n");

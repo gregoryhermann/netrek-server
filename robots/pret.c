@@ -640,6 +640,20 @@ start_a_robot(char *team)
 {
     int pid;
 
+#ifdef _WIN32
+    pid = win32_spawnl(0, OROBOT, "pretbot",
+                       team,
+                       "-h", (strlen(robot_host))?robot_host:hostname,
+                       "-p", PORT,
+                       "-n", namearg(),
+                       "-X", PRE_T_ROBOT_LOGIN,
+                       "-b", "-O", "-I", "-g",
+                       "-C", COMFILE, (char *) NULL);
+    if (pid == -1) {
+        perror(OROBOT);
+        return;
+    }
+#else
     pid = fork();
     if (pid == -1) return;
     if (pid == 0) {
@@ -655,6 +669,7 @@ start_a_robot(char *team)
         perror("pretbot'execl");
         _exit(1);
     }
+#endif
     status->gameup |= GU_BOT_IN_GAME;
 }
 

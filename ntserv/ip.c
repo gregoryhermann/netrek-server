@@ -128,20 +128,14 @@ static void copy_hostname(char *dst, const char *src, size_t size)
     dst[i] = '\0';
 }
 
-void ip_lookup(char *ip, char *p_full_hostname, char *p_dns_hostname,
-               int *xblproxy, int *sorbsproxy, int *njablproxy, int len)
+/* returns the exit code of the process */
+static int lookup(char *ip, char *p_full_hostname, char *p_dns_hostname,
+                  int *xblproxy, int *sorbsproxy, int *njablproxy, int len)
 {
     struct in_addr addr;
     struct hostent *reverse;
     struct hostent *forward;
     char fwdhost[MAXHOSTNAMESIZE];
-
-    /* resolve the host name in a new process */
-    pid = fork();
-    if (pid != 0) return;
-
-    /* ignore alarms */
-    alarm_prevent_inheritance();
 
 #ifdef DNSBL_CHECK
     dnsbl_lookup(ip, xblproxy, sorbsproxy, njablproxy);
@@ -153,7 +147,7 @@ void ip_lookup(char *ip, char *p_full_hostname, char *p_dns_hostname,
         ERROR(2,("ip_to_full_hostname: numeric ip address not valid format %s\n", ip));
         copy_hostname(p_full_hostname, ip, len);
         copy_hostname(p_dns_hostname, ip, len);
-        _exit(1);
+        return 1;
     }
 
     /* Resolve the FQDN from the IP address */
@@ -163,7 +157,7 @@ void ip_lookup(char *ip, char *p_full_hostname, char *p_dns_hostname,
         ERROR(2,("ip_to_full_hostname: reverse lookup failed for %s\n", ip));
         copy_hostname(p_full_hostname, ip, len);
         copy_hostname(p_dns_hostname, ip, len);
-        _exit(1);
+        return 1;
     }
 
     /* Resolve the IP from the FQDN resolved above and store the text
@@ -180,7 +174,7 @@ void ip_lookup(char *ip, char *p_full_hostname, char *p_dns_hostname,
                  reverse->h_name, ip));
         copy_hostname(p_full_hostname, ip, len);
         copy_hostname(p_dns_hostname, reverse->h_name, len);
-        _exit(0);
+        return 0;
     }
     /* if this test works, then DNS is set up correctly */
 
@@ -190,7 +184,45 @@ void ip_lookup(char *ip, char *p_full_hostname, char *p_dns_hostname,
     copy_hostname(p_full_hostname, reverse->h_name, len);
     copy_hostname(p_dns_hostname, reverse->h_name, len);
     ERROR(3,("ip_to_full_hostname: %s resolved to %s\n", ip, p_full_hostname));
-    _exit(0);
+    return 0;
+}
+
+#ifdef _WIN32
+static struct {
+    char ip[INET_ADDRSTRLEN], *full, *dns;
+    int *xbl, *sorbs, *njabl, len;
+} task;
+
+static int lookup_task(void *unused)
+{
+    return lookup(task.ip, task.full, task.dns, task.xbl, task.sorbs,
+                  task.njabl, task.len);
+}
+#endif
+
+void ip_lookup(char *ip, char *p_full_hostname, char *p_dns_hostname,
+               int *xblproxy, int *sorbsproxy, int *njablproxy, int len)
+{
+#ifdef _WIN32
+    /* resolve the host name in a new thread */
+    snprintf(task.ip, sizeof(task.ip), "%s", ip);
+    task.full = p_full_hostname;
+    task.dns = p_dns_hostname;
+    task.xbl = xblproxy;
+    task.sorbs = sorbsproxy;
+    task.njabl = njablproxy;
+    task.len = len;
+    pid = win32_thread(lookup_task, NULL);
+#else
+    /* resolve the host name in a new process */
+    pid = fork();
+    if (pid != 0) return;
+
+    /* ignore alarms */
+    alarm_prevent_inheritance();
+    _exit(lookup(ip, p_full_hostname, p_dns_hostname,
+                 xblproxy, sorbsproxy, njablproxy, len));
+#endif
 }
 
 void ip_waitpid()

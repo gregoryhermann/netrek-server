@@ -30,11 +30,15 @@ int practice_robo(void)
 	return 0;
     }
 
+#ifdef _WIN32
+    {
+#else
     if ((int)fork() == 0) {
 	(void) signal(SIGALRM, SIG_DFL);
 	(void) close(0);
 	(void) close(1);
 	(void) close(2);
+#endif
 	switch (me->p_team) {
 	    case FED:
 		arg1 = "-Tf";
@@ -51,8 +55,14 @@ int practice_robo(void)
 	    default:
 		arg1 = "-Tf";
 	}
+#ifdef _WIN32
+	if (win32_spawnl(WIN32_QUIET, Robot, "robot", arg1, "-p", "-f", "-h",
+			 (char *) NULL) == -1)
+	    perror(Robot);
+#else
 	execl(Robot, "robot", arg1, "-p", "-f", "-h", (char *) NULL);
 	_exit(1);
+#endif
     }
     return 1;
 }

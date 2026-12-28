@@ -49,7 +49,7 @@ static int get_connection(struct sockaddr_in *peer);
 static int read_portfile(char *);
 static void deny(char *ip);
 static void statistics(int, char *ip);
-static void process(int, char *ip);
+static pid_t process(int, char *ip);
 static void reaper_block();
 static void reaper_unblock();
 static void reaper(int);
@@ -203,6 +203,15 @@ int main (int argc, char *argv[])
     perror (LogFile);
   }
 
+#ifdef _WIN32
+  /* there is no fork, so go on in the foreground */
+  pid_write (getpid ());
+  if (!debug) {
+    fprintf (stderr, "netrekd: %s %s.%d started, pid %d,\n"
+             "netrekd: logging to %s\n",
+             SERVER_NAME, SERVER_VERSION, PATCHLEVEL, getpid (), LogFile );
+  }
+#else
   /* fork this as a daemon */
   if (!debug) {
     pid = fork();
@@ -224,6 +233,7 @@ int main (int argc, char *argv[])
   } else {
     pid_write (getpid ());
   }
+#endif
 
   /* do not propogate the log to forked processes */
   fcntl(fd, F_SETFD, FD_CLOEXEC);
@@ -283,7 +293,11 @@ int main (int argc, char *argv[])
 
       reaper_block();
       /* fork to execute the program specified by .ports file */
+#ifdef _WIN32
+      pid = process (port_idx, inet_ntoa(addr.sin_addr));
+#else
       pid = fork ();
+#endif
       if (pid == -1) {
 	perror("fork");
 	close (0);
@@ -512,6 +526,25 @@ static void deny(char *ip)
 
 static void statistics (int port_idx, char *ip)
 {
+#ifdef _WIN32
+  /* the reply is short, so there is no need for another process */
+  char text[80];
+  int i;
+
+  if (!strcmp (ip, "127.0.0.1")) {
+    snprintf (text, sizeof(text), "port\taccepts\tdenials\tforks\n");
+    write (0, text, strlen (text));
+    for (i=0; i<num_progs; i++) {
+      snprintf (text, sizeof(text), "%d\t%d\t%d\t%d\n", prog[i].port,
+		prog[i].accepts, prog[i].denials, prog[i].forks);
+      write (0, text, strlen (text));
+    }
+  }
+  snprintf (text, sizeof(text), "%s\n%s.%d\n", SERVER_NAME, SERVER_VERSION,
+	    PATCHLEVEL);
+  write (0, text, strlen (text));
+  close (0);
+#else
   FILE *client;
   int i;
   pid_t pid;
@@ -551,12 +584,14 @@ static void statistics (int port_idx, char *ip)
     close (0);
     reaper_unblock();
   }
+#endif
 
   /* get rid of compiler warning */
   if (port_idx) return;
 }
 
-static void process (int port_idx, char *ip)
+/* on Windows this returns the process id of the program, or -1 */
+static pid_t process (int port_idx, char *ip)
 {
   struct progrecord *pr;
 
@@ -573,11 +608,23 @@ static void process (int port_idx, char *ip)
 	     ctime(&curtime));
     if (write (fd, logname, strlen(logname)) == -1)
       perror("process: log write");
+#ifndef _WIN32
     close (fd);
+#endif
   }
 
   /* execute the program required */
   pr = &(prog[port_idx]);
+#ifdef _WIN32
+  char *argv[7];
+  int i;
+
+  argv[0] = pr->progname;
+  for (i = 0; i < pr->nargs && i < 4; i++) argv[i+1] = pr->arg[i];
+  argv[i+1] = ip;
+  argv[i+2] = NULL;
+  return win32_spawn (0, pr->prog, argv);
+#else
   switch (pr->nargs) {
   case 0:
     execl (pr->prog, pr->progname, ip, (char *) NULL);
@@ -603,6 +650,7 @@ static void process (int port_idx, char *ip)
   perror ("execl");
   close (0);
   exit (1);
+#endif
 }
 
 /* set flag requesting restart, select() will get EINTR */

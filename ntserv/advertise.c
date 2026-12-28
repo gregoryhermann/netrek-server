@@ -15,12 +15,15 @@ static pid_t pid = 0;
 
 void advertise()
 {
+#ifndef _WIN32
   int status;
   pid_t result;
+#endif
 
   /* do not proceed unless advertising is enabled */
   if (!server_advertise_enable) return;
 
+#ifndef _WIN32
   /* if forked process jams up, we will simply wait for it to unjam */
   if (pid != 0) {
     result = waitpid(pid, &status, WNOHANG);
@@ -33,9 +36,12 @@ void advertise()
 
   /* from here on we are executing in the context of the forked process */
   alarm_prevent_inheritance();
+#endif
 
   pmessage(0, MALL, "GOD->ALL",
 	   "ad: %s", server_advertise_filter);
 
+#ifndef _WIN32
   exit(0);
+#endif
 }

@@ -21,6 +21,9 @@ void blog_file(char *class, char *file)
   if (!blogging) return;
   snprintf(blog, 256-1, "%s/blog-file", LIBDIR);
 
+#ifdef _WIN32
+  if (win32_spawnl(0, blog, blog, class, file, NULL) == -1) perror(blog);
+#else
   if (fork() == 0) {
     alarm_prevent_inheritance();
     if (nice(1) == -1)
@@ -29,6 +32,7 @@ void blog_file(char *class, char *file)
     perror(blog);
     _exit(1);
   }
+#endif
 }
 
 void blog_printf(char *class, const char *fmt, ...)

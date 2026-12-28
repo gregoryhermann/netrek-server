@@ -1,14 +1,28 @@
 /* Unix shared memory and semaphores for Windows, see
    include/win32/compat.h
 
-   Windows removes a segment or semaphore when the last process using it
+   Windows removes shared memory when the last process using it
    ends, but IPC_RMID must also free the key at once, for a new segment.
    So each key has a small control block, giving the number of the
    current segment, and the names of segments have that number in them.
    Everything is in the Local namespace: one login session, one user. */
 #include <stdarg.h>
-#include <limits.h>
 #include "internal.h"
+
+#define KEYS 16
+#define SEGMENTS 64
+#define SETS 16
+#define SEMS 64
+#define HELD 256
+
+/* What one process has done to one semaphore with SEM_UNDO.  It counts
+   only while that process runs. */
+struct held {
+  DWORD pid;
+  LONG sem;
+  UINT64 created;               /* as process ids are used again */
+  LONG volatile by;             /* zero if this entry is free */
+};
 
 /* what the processes sharing a key agree on */
 struct control {
@@ -17,6 +31,8 @@ struct control {
   LONG sem_serial;
   LONG sem_exists;
   LONG sem_count;
+  LONG sem_value[SEMS];         /* without what is in held */
+  struct held held[HELD];
 };
 
 struct key {
@@ -25,19 +41,13 @@ struct key {
   struct control *control;
 };
 
-#define KEYS 16
-#define SEGMENTS 64
-#define SETS 16
-#define SEMS 64
-
 static struct key keys[KEYS];
 static struct { struct key *key; LONG serial; HANDLE map; } segments[SEGMENTS];
 static struct {
   struct key *key;
   LONG serial;
   int count;
-  HANDLE sem[SEMS];
-  int undo[SEMS];               /* to add when this process exits */
+  HANDLE changed[SEMS];         /* events, set when a value rises */
 } sets[SETS];
 
 /* find or make the control block of a key */
@@ -213,20 +223,86 @@ int shmctl(int id, int command, struct shmid_ds *buf)
 
 /* ---- semaphores */
 
-/* a process that is killed does not get here, unlike SEM_UNDO on Unix */
-static void undo_all(void)
-{
-  int id, i;
+/* The server uses these as locks, with SEM_UNDO so that a process which
+   dies does not keep its locks.  Windows would not release a semaphore of
+   its own then.  So the values are in the control block, and what each
+   process holds is kept apart from the rest: its part is taken or given up
+   by writing one number, and is ignored once the process has ended.  That
+   is right wherever the process was when it was killed. */
 
-  for (id = 0; id < SETS; id++)
-    for (i = 0; i < sets[id].count; i++)
-      if (sets[id].undo[i] > 0)
-        ReleaseSemaphore(sets[id].sem[i], sets[id].undo[i], NULL);
+/* waiting processes look this often if another has died, in milliseconds */
+#define LOOK 20
+
+static UINT64 created_at(HANDLE process)
+{
+  FILETIME created, a, b, c;
+
+  if (!GetProcessTimes(process, &created, &a, &b, &c)) return 0;
+  return (UINT64) created.dwHighDateTime << 32 | created.dwLowDateTime;
+}
+
+static int is_running(const struct held *held)
+{
+  HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                               0, held->pid);
+  int running;
+
+  if (process == NULL) return GetLastError() == ERROR_ACCESS_DENIED;
+  running = WaitForSingleObject(process, 0) == WAIT_TIMEOUT
+    && created_at(process) == held->created;
+  CloseHandle(process);
+  return running;
+}
+
+/* give up what processes that have ended held; the key must be locked */
+static void drop_ended(struct control *control)
+{
+  int i;
+
+  for (i = 0; i < HELD; i++)
+    if (control->held[i].by != 0 && !is_running(&control->held[i]))
+      control->held[i].by = 0;
+}
+
+static LONG value_of(const struct control *control, int sem)
+{
+  LONG value = control->sem_value[sem];
+  int i;
+
+  for (i = 0; i < HELD; i++)
+    if (control->held[i].by != 0 && control->held[i].sem == sem)
+      value += control->held[i].by;
+  return value;
+}
+
+/* our entry for a semaphore, or a free one, or NULL */
+static struct held *held_for(struct control *control, int sem)
+{
+  static UINT64 created;
+  struct held *held, *spare = NULL;
+  DWORD pid = GetCurrentProcessId();
+  int i;
+
+  if (created == 0) created = created_at(GetCurrentProcess());
+  for (i = 0; i < HELD; i++) {
+    held = &control->held[i];
+    if (held->by == 0) {
+      if (spare == NULL) spare = held;
+    } else if (held->pid == pid && held->sem == sem
+               && held->created == created) {
+      return held;
+    }
+  }
+  if (spare != NULL) {
+    spare->pid = pid;
+    spare->sem = sem;
+    spare->created = created;
+  }
+  return spare;
 }
 
 int semget(key_t number, int count, int flags)
 {
-  static int registered;
   struct key *key = key_open(number);
   struct control *control;
   char name[64];
@@ -246,6 +322,8 @@ int semget(key_t number, int count, int flags)
     }
     control->sem_serial++;
     control->sem_count = count;
+    memset(control->sem_value, 0, sizeof(control->sem_value));
+    memset(control->held, 0, sizeof(control->held));
     control->sem_exists = 1;
   } else if ((flags & IPC_CREAT) && (flags & IPC_EXCL)) {
     errno = EEXIST;
@@ -267,21 +345,16 @@ int semget(key_t number, int count, int flags)
   for (i = 0; i < control->sem_count; i++) {
     snprintf(name, sizeof(name), "Local\\netrek-%d-sem-%ld-%d", key->key,
              control->sem_serial, i);
-    sets[id].sem[i] = CreateSemaphoreA(NULL, 0, LONG_MAX, name);
-    if (sets[id].sem[i] == NULL) {
+    sets[id].changed[i] = CreateEventA(NULL, 0, 0, name);
+    if (sets[id].changed[i] == NULL) {
       win32_set_errno();
-      while (i-- > 0) CloseHandle(sets[id].sem[i]);
+      while (i-- > 0) CloseHandle(sets[id].changed[i]);
       goto failed;
     }
-    sets[id].undo[i] = 0;
   }
   sets[id].key = key;
   sets[id].serial = control->sem_serial;
   sets[id].count = control->sem_count;
-  if (!registered) {
-    registered = 1;
-    atexit(undo_all);
-  }
 done:
   key_unlock(key);
   return id;
@@ -300,68 +373,119 @@ static int sem_valid(int id, int number)
   return 0;
 }
 
-/* only what the server uses: one operation, of plus or minus one */
+/* Lock the key of a set, unless the set has been removed. */
+static struct control *sem_lock(int id)
+{
+  struct control *control = sets[id].key->control;
+
+  key_lock(sets[id].key);
+  if (control->sem_exists && control->sem_serial == sets[id].serial)
+    return control;
+  key_unlock(sets[id].key);
+  errno = EIDRM;
+  return NULL;
+}
+
+/* returns 0 if done, 1 if the caller must wait, or -1 */
+static int sem_try(int id, const struct sembuf *op)
+{
+  struct control *control = sem_lock(id);
+  int sem = op->sem_num, status = 0;
+  struct held *held;
+  LONG value;
+
+  if (control == NULL) return -1;
+  value = value_of(control, sem) + op->sem_op;
+  if (value < 0) {
+    drop_ended(control);
+    value = value_of(control, sem) + op->sem_op;
+  }
+  if (value < 0) {
+    status = 1;
+  } else if (op->sem_flg & SEM_UNDO) {
+    held = held_for(control, sem);
+    if (held != NULL) {
+      held->by += op->sem_op;
+    } else {
+      errno = ENOSPC;
+      status = -1;
+    }
+  } else {
+    control->sem_value[sem] += op->sem_op;
+  }
+  /* wake one that waits, and it will wake the next */
+  if (status == 0 && value > 0) SetEvent(sets[id].changed[sem]);
+  key_unlock(sets[id].key);
+  return status;
+}
+
+/* Only what the server uses: one operation, that adds or subtracts.
+
+   With SEM_UNDO it is a lock, and signals are left until later.  Without,
+   it can be a long wait, which a signal ends as on Unix. */
 int semop(int id, struct sembuf *ops, size_t count)
 {
-  HANDLE sem;
-  DWORD timeout;
+  HANDLE handles[2];
+  int status, lock;
 
-  if (count != 1 || (ops->sem_op != 1 && ops->sem_op != -1)) {
+  if (count != 1 || ops->sem_op == 0) {
     errno = EINVAL;
     return -1;
   }
   if (!sem_valid(id, ops->sem_num)) return -1;
-  sem = sets[id].sem[ops->sem_num];
-  if (ops->sem_op == 1) {
-    if (!ReleaseSemaphore(sem, 1, NULL)) {
-      errno = ERANGE;
+  lock = (ops->sem_flg & SEM_UNDO) != 0;
+  handles[0] = sets[id].changed[ops->sem_num];
+  handles[1] = win32_waiting();
+  while ((status = sem_try(id, ops)) == 1) {
+    if (ops->sem_flg & IPC_NOWAIT) {
+      errno = EAGAIN;
       return -1;
     }
-  } else {
-    timeout = ops->sem_flg & IPC_NOWAIT ? 0 : INFINITE;
-    switch (WaitForSingleObject(sem, timeout)) {
-    case WAIT_OBJECT_0: break;
-    case WAIT_TIMEOUT: errno = EAGAIN; return -1;
-    default: errno = EINVAL; return -1;
+    if (!lock && win32_deliver() > 0) {
+      errno = EINTR;
+      return -1;
     }
+    WaitForMultipleObjects(lock ? 1 : 2, handles, 0, LOOK);
   }
-  if (ops->sem_flg & SEM_UNDO) sets[id].undo[ops->sem_num] -= ops->sem_op;
-  return 0;
+  return status;
 }
 
 int semctl(int id, int number, int command, ...)
 {
   union { int val; void *buf; } arg;
-  LONG value;
+  struct control *control;
   va_list ap;
-  int i;
+  int i, value = 0;
 
   if (!sem_valid(id, number)) return -1;
+  control = sem_lock(id);
+  if (control == NULL) return -1;
   switch (command) {
   case GETVAL:
-    /* the value is given only on a release, so take one if there is one */
-    if (WaitForSingleObject(sets[id].sem[number], 0) != WAIT_OBJECT_0)
-      return 0;
-    ReleaseSemaphore(sets[id].sem[number], 1, &value);
-    return value + 1;
+    drop_ended(control);
+    value = value_of(control, number);
+    break;
   case SETVAL:
     va_start(ap, command);
     /* the caller passes its union by value; Windows x64 passes one of
        this size as it does a pointer */
     arg.buf = va_arg(ap, void *);
     va_end(ap);
-    while (WaitForSingleObject(sets[id].sem[number], 0) == WAIT_OBJECT_0) ;
-    if (arg.val > 0) ReleaseSemaphore(sets[id].sem[number], arg.val, NULL);
-    return 0;
+    for (i = 0; i < HELD; i++)
+      if (control->held[i].sem == number) control->held[i].by = 0;
+    control->sem_value[number] = arg.val;
+    if (arg.val > 0) SetEvent(sets[id].changed[number]);
+    break;
   case IPC_RMID:
-    key_lock(sets[id].key);
-    if (sets[id].key->control->sem_serial == sets[id].serial)
-      sets[id].key->control->sem_exists = 0;
+    control->sem_exists = 0;
     key_unlock(sets[id].key);
-    for (i = 0; i < sets[id].count; i++) CloseHandle(sets[id].sem[i]);
+    for (i = 0; i < sets[id].count; i++) CloseHandle(sets[id].changed[i]);
     memset(&sets[id], 0, sizeof(sets[id]));
     return 0;
+  default:
+    errno = EINVAL;
+    value = -1;
   }
-  errno = EINVAL;
-  return -1;
+  key_unlock(sets[id].key);
+  return value;
 }

@@ -111,6 +111,14 @@ static void startdaemon(void)
     daemon_initialisation_pending = 1;
     signal(SIGUSR1, daemon_ready);
 
+#ifdef _WIN32
+    i = win32_spawnl(0, Daemon, "netrek-daemon", "--tell", (char *) NULL);
+    if (i == -1) {
+	perror(Daemon);
+	ERROR(1,("Couldn't start daemon!!!\n"));
+	exit(1);
+    }
+#else
     i = fork();
     if (i == (pid_t)0) {
 	execl(Daemon, "netrek-daemon", "--tell", (char *) NULL);
@@ -118,6 +126,7 @@ static void startdaemon(void)
 	ERROR(1,("Couldn't start daemon!!!\n"));
 	_exit(1);
     }
+#endif
 
     /* wait until daemon has initialised */
     while (daemon_initialisation_pending) pause();

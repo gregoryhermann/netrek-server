@@ -10,6 +10,7 @@
 #define FDS 8192                /* the most that the C library allows */
 
 static struct { SOCKET socket; int used; } sockets[FDS];
+static char cloexec[FDS];       /* also for files */
 
 SOCKET win32_socket_of(int fd)
 {
@@ -64,6 +65,16 @@ static int result(int value)
   return value;
 }
 
+/* Windows resets the connections of a process that ends without closing
+   them, and what it sent last can be lost.  Unix closes them. */
+static void close_all(void)
+{
+  int fd;
+
+  for (fd = 0; fd < FDS; fd++)
+    if (sockets[fd].used) closesocket(sockets[fd].socket);
+}
+
 static int start(void)
 {
   static int started;
@@ -78,6 +89,7 @@ static int start(void)
     return -1;
   }
   started = 1;
+  atexit(close_all);
   return 0;
 }
 
@@ -94,6 +106,8 @@ static int descriptor(SOCKET s)
     errno = EMFILE;
     return -1;
   }
+  /* only win32_spawn() decides what a program is given */
+  SetHandleInformation((HANDLE) s, HANDLE_FLAG_INHERIT, 0);
   sockets[fd].socket = s;
   sockets[fd].used = 1;
   return fd;
@@ -230,12 +244,72 @@ int win32_close(int fd)
   SOCKET s = win32_socket_of(fd);
   int value = 0;
 
+  if (fd >= 0 && fd < FDS) cloexec[fd] = 0;
   if (s != INVALID_SOCKET) {
     sockets[fd].used = 0;
     value = result(closesocket(s));
   }
   if (_close(fd) < 0) return -1;
   return value;
+}
+
+int win32_cloexec(int fd)
+{
+  return cloexec[fd];
+}
+
+/* another handle for the same socket */
+static SOCKET copy_of(SOCKET s)
+{
+  WSAPROTOCOL_INFOW info;
+
+  if (WSADuplicateSocketW(s, GetCurrentProcessId(), &info) != 0)
+    return INVALID_SOCKET;
+  return WSASocketW(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO,
+                    FROM_PROTOCOL_INFO, &info, 0,
+                    WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+}
+
+SOCKET win32_socket_copy(SOCKET s)
+{
+  SOCKET copy = copy_of(s);
+
+  if (copy != INVALID_SOCKET)
+    SetHandleInformation((HANDLE) copy, HANDLE_FLAG_INHERIT,
+                         HANDLE_FLAG_INHERIT);
+  return copy;
+}
+
+/* the descriptor is open on the null device already */
+void win32_socket_adopt(int fd, SOCKET s)
+{
+  if (start() < 0) return;
+  SetHandleInformation((HANDLE) s, HANDLE_FLAG_INHERIT, 0);
+  sockets[fd].socket = s;
+  sockets[fd].used = 1;
+}
+
+SOCKET win32_socket_loop(void)
+{
+  struct sockaddr_in addr = {0};
+  int len = sizeof(addr);
+  u_long nonblock = 1;
+  SOCKET s;
+
+  if (start() < 0) return INVALID_SOCKET;
+  s = WSASocketW(AF_INET, SOCK_DGRAM, 0, NULL, 0,
+                 WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (s != INVALID_SOCKET
+      && bind(s, (struct sockaddr *) &addr, len) == 0
+      && getsockname(s, (struct sockaddr *) &addr, &len) == 0
+      && connect(s, (struct sockaddr *) &addr, len) == 0
+      && ioctlsocket(s, FIONBIO, &nonblock) == 0)
+    return s;
+  fprintf(stderr, "cannot make a socket for signals: error %d\n",
+          WSAGetLastError());
+  exit(1);
 }
 
 int win32_dup2(int from, int to)
@@ -249,11 +323,7 @@ int win32_dup2(int from, int to)
     return -1;
   }
   if (s != INVALID_SOCKET) {
-    WSAPROTOCOL_INFOW info;
-    if (result(WSADuplicateSocketW(s, GetCurrentProcessId(), &info)) != 0)
-      return -1;
-    copy = WSASocketW(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO,
-                      FROM_PROTOCOL_INFO, &info, 0, WSA_FLAG_OVERLAPPED);
+    copy = copy_of(s);
     if (copy == INVALID_SOCKET) return result(SOCKET_ERROR);
   }
   if (_dup2(from, to) < 0) {
@@ -263,6 +333,7 @@ int win32_dup2(int from, int to)
   if (old != INVALID_SOCKET) closesocket(old);
   sockets[to].socket = copy;
   sockets[to].used = copy != INVALID_SOCKET;
+  cloexec[to] = 0;
   return to;
 }
 
@@ -305,32 +376,64 @@ static void to_descriptors(fd_set *fds, fd_set *ready)
   fds->fd_count = kept;
 }
 
+/* Also runs the handlers of signals that arrive, and then fails with EINTR
+   unless a descriptor is ready.  Signals that came before the call count
+   too, as the caller has not seen their effect yet. */
 int win32_select(int nfds, fd_set *r, fd_set *w, fd_set *e,
                  const struct timeval *timeout)
 {
   fd_set rs, ws, es;
+  struct timeval left = { 0, 0 };
+  LONGLONG wait = 0, end = 0;
+  SOCKET wake;
   unsigned int i;
-  int value;
+  int value, ran;
 
   (void) nfds;                  /* not needed on Windows */
-  if (to_sockets(r, &rs) < 0 || to_sockets(w, &ws) < 0
-      || to_sockets(e, &es) < 0)
-    return -1;
-  if (rs.fd_count + ws.fd_count + es.fd_count == 0) {
+  if (timeout != NULL) {
+    wait = timeout->tv_sec * 10000000LL + timeout->tv_usec * 10LL;
+    end = win32_clock() + wait;
+  }
+  if ((r == NULL || r->fd_count == 0) && (w == NULL || w->fd_count == 0)
+      && (e == NULL || e->fd_count == 0)) {
     /* only a delay, which Winsock refuses */
-    if (timeout == NULL) {
-      errno = EINVAL;
+    if (timeout == NULL) return pause();
+    if (!win32_nap(wait)) return 0;
+    errno = EINTR;
+    return -1;
+  }
+  wake = win32_wake();
+  ran = win32_deliver();
+  for (;;) {
+    if (to_sockets(r, &rs) < 0 || to_sockets(w, &ws) < 0
+        || to_sockets(e, &es) < 0)
+      return -1;
+    /* a connection that fails is writable on Unix, but an exception here */
+    if (e == NULL) es = ws;
+    if (wake != INVALID_SOCKET) FD_SET(wake, &rs);
+    if (timeout != NULL && !ran) {
+      wait = end - win32_clock();
+      if (wait < 0) wait = 0;
+      left.tv_sec = (long) (wait / 10000000);
+      left.tv_usec = (long) (wait % 10000000 / 10);
+    }
+    if (result(select(0, &rs, &ws, &es,
+                      timeout != NULL || ran ? &left : NULL)) < 0)
+      return -1;
+    if (wake != INVALID_SOCKET && FD_ISSET(wake, &rs)) {
+      FD_CLR(wake, &rs);
+      ran += win32_deliver();
+    }
+    if (e == NULL)
+      for (i = 0; i < es.fd_count; i++) FD_SET(es.fd_array[i], &ws);
+    value = rs.fd_count + ws.fd_count + (e == NULL ? 0 : es.fd_count);
+    if (value == 0 && ran && (timeout == NULL || end - win32_clock() > 0)) {
+      errno = EINTR;
       return -1;
     }
-    Sleep((DWORD) timeout->tv_sec * 1000 + (timeout->tv_usec + 999) / 1000);
-    return 0;
+    if (value > 0 || (timeout != NULL && end - win32_clock() <= 0)) break;
+    left.tv_sec = left.tv_usec = 0;
   }
-  /* a connection that fails is writable on Unix, but an exception here */
-  if (e == NULL) es = ws;
-  if (result(select(0, &rs, &ws, &es, timeout)) < 0) return -1;
-  if (e == NULL)
-    for (i = 0; i < es.fd_count; i++) FD_SET(es.fd_array[i], &ws);
-  value = rs.fd_count + ws.fd_count + (e == NULL ? 0 : es.fd_count);
   to_descriptors(r, &rs);
   to_descriptors(w, &ws);
   to_descriptors(e, &es);
@@ -441,16 +544,10 @@ int fcntl(int fd, int command, ...)
     va_end(ap);
   }
   switch (command) {
-  case F_SETFD: {
-    HANDLE handle = s != INVALID_SOCKET ? (HANDLE) s
-                                        : (HANDLE) _get_osfhandle(fd);
-    if (handle == INVALID_HANDLE_VALUE) return -1;
-    if (SetHandleInformation(handle, HANDLE_FLAG_INHERIT,
-                             arg & FD_CLOEXEC ? 0 : HANDLE_FLAG_INHERIT))
-      return 0;
-    win32_set_errno();
-    return -1;
-  }
+  case F_SETFD:
+    if (_get_osfhandle(fd) == -1 || fd >= FDS) return -1;
+    cloexec[fd] = (arg & FD_CLOEXEC) != 0;
+    return 0;
   case F_GETFL:
     return 0;                   /* Winsock cannot say if it is nonblocking */
   case F_SETFL:

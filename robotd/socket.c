@@ -69,6 +69,11 @@ static void printUdpInfo();
 static int	_read_time;
 #endif
 
+#ifdef _WIN32
+/* our address on the connection to the server, for the other sockets */
+static u_long	local_addr = INADDR_ANY;
+#endif
+
 static int	rsock_failed;
 static int	debug;
 int	_tsent;
@@ -344,7 +349,11 @@ void connectToServer(int port)
     set_tcp_opts(s);
     */
     addr.sin_family = AF_INET;
+#ifdef _WIN32
+    addr.sin_addr.s_addr = local_addr;
+#else
     addr.sin_addr.s_addr = INADDR_ANY;
+#endif
     addr.sin_port = htons(port);
 
     if (bind(s, (struct sockaddr *) &addr, sizeof(addr)) < 0) {
@@ -541,6 +550,17 @@ void callServer(int port, char *server)
 	printf("Server not listening!\n");
 	exit(0);
     }
+
+#ifdef _WIN32
+    {
+	socklen_t len = sizeof(addr);
+	if (getsockname(s, (struct sockaddr *) &addr, &len) < 0) {
+	    perror("getsockname");
+	    exit(1);
+	}
+	local_addr = addr.sin_addr.s_addr;
+    }
+#endif
 
     sock=s;
     pickSocket(port);	/* new socket != port */
@@ -2445,7 +2465,11 @@ int openUdpConn(void)
     set_udp_opts(udpSock);
 #endif
 
+#ifdef _WIN32
+    addr.sin_addr.s_addr = local_addr;
+#else
     addr.sin_addr.s_addr = INADDR_ANY;
+#endif
     addr.sin_family = AF_INET;
 
     errno = 0;

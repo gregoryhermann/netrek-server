@@ -3,7 +3,9 @@ ADD_LIBRARY (win32compat STATIC
 	files.c
 	ipc.c
 	process.c
+	signals.c
 	sockets.c
+	spawn.c
 )
 
 # these files use the Windows functions, not the replacements

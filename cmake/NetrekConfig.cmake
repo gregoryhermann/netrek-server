@@ -17,13 +17,14 @@ macro(netrek_define name value)
     "#define ${name} ${value}\n" config_text "${config_text}")
 endmacro()
 
-# find the stand-ins too
+# Find the stand-ins too.  The results have names of their own, as
+# CMakeLists.txt has looked for some of these already, without stand-ins.
 set(CMAKE_REQUIRED_INCLUDES ${PROJECT_SOURCE_DIR}/include/win32)
 foreach(header ${header_checks})
   string(MAKE_C_IDENTIFIER "HAVE_${header}" var)
   string(TOUPPER ${var} var)
-  check_include_file(${header} ${var})
-  if(${var})
+  check_include_file(${header} NETREK_${var})
+  if(NETREK_${var})
     netrek_define(${var} 1)
   endif()
 endforeach()
