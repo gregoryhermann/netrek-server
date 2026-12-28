@@ -27,9 +27,11 @@ OPTION(NETREK_WIN32_FULL "on Windows, try to build the whole server" OFF)
 if(MSVC)
   set(CMAKE_C_STANDARD 17)
   add_compile_options(/W3 /utf-8)
-  add_compile_definitions(_CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN)
-  # stand-ins for the Unix headers that the server includes
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS
+    _WINSOCK_DEPRECATED_NO_WARNINGS WIN32_LEAN_AND_MEAN)
+  # stand-ins for the Unix headers and functions that the server uses
   include_directories(${PROJECT_SOURCE_DIR}/include/win32)
+  add_compile_options(/FI${PROJECT_SOURCE_DIR}/include/win32/compat.h)
 endif()
 
 ### Command line options
@@ -206,6 +208,11 @@ IF (WIN32)
 	INCLUDE (cmake/NetrekConfig.cmake)
 ELSE (WIN32)
 	CONFIGURE_FILE (${CMAKE_CURRENT_SOURCE_DIR}/config.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config.h)
+ENDIF (WIN32)
+
+IF (WIN32)
+	ADD_SUBDIRECTORY (win32)
+	LINK_LIBRARIES (win32compat)
 ENDIF (WIN32)
 
 ### Tests of the parts that every port depends on
