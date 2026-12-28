@@ -635,7 +635,6 @@ int _flsbuf(unsigned char, FILE *);
 #endif /* defined sun4 */
 
 #ifdef _MSC_VER
-#define INC_STRINGS     <ntstring.h>
 #define INC_IO     <ntio.h>
 #else
 #define INC_IO       NULLFILE

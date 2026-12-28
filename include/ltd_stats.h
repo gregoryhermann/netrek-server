@@ -18,6 +18,7 @@
 #ifndef __INCLUDED_ltd_stats_h__
 #define __INCLUDED_ltd_stats_h__
 
+#include "packed.h"
 #include "defs.h"	/* We need defines from this file */
 
 typedef enum {
@@ -93,6 +94,7 @@ typedef enum {
 
 /* LTD stats structure */
 
+STATS_PACK_BEGIN
 struct ltd_stats {
 
   /* How many times have I killed in this ship */
@@ -117,11 +119,7 @@ struct ltd_stats {
                                            torp blow */
     unsigned int plasmaed;		/* number of kills made with a
                                            plamsa */
-#if defined(_64BIT) && (defined(linux) || defined(__APPLE__))
-  } __attribute__((packed)) kills;
-#else
- } kills;
-#endif
+  } STATS_PACKED_ATTR kills;
 
   /* How many times have I died in this ship */
 
@@ -304,11 +302,8 @@ struct ltd_stats {
 
   } weapons;
 
-#if defined(_64BIT) && (defined(linux) || defined(__APPLE__))
-} __attribute__((packed));
-#else
-};
-#endif
+} STATS_PACKED_ATTR;
+STATS_PACK_END
 
 /* Every field of struct ltd_stats, in declaration order, so that
    tools/scores and tools/newscores write and read the player database

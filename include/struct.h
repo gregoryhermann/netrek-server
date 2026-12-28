@@ -14,6 +14,7 @@
 #include "copyright.h"
 
 #ifdef LTD_STATS
+#include "packed.h"
 #include "ltd_stats.h"
 #endif
 
@@ -77,10 +78,11 @@ struct queuewait {
 
 /* End of waitq related stuff */
 
+STATS_PACK_BEGIN
 struct status {
     int		active;         /* unused */
     u_char	tourn;		/* Tournament mode? */
-#if defined(_64BIT) && (defined(linux) || defined(__APPLE__))
+#ifdef STATS_PACKED
     u_char      pad[3];
 #endif
     /* These stats only updated during tournament mode */
@@ -89,11 +91,8 @@ struct status {
     double	timeprod;
     int		gameup;
     /* CAUTION, adding to this struct invalidates var/global */
-#if defined(_64BIT) && (defined(linux) || defined(__APPLE__))
-} __attribute__((packed));
-#else
-};
-#endif
+} STATS_PACKED_ATTR;
+STATS_PACK_END
 
 struct context {
     int daemon;                 /* pid_t of daemon */
@@ -326,6 +325,7 @@ struct field_desc {
 };
 
 
+STATS_PACK_BEGIN
 struct stats {
 
 #ifdef LTD_STATS
@@ -392,11 +392,8 @@ struct stats {
 # endif /* ROLLING_STATS */
 
 #endif /* LTD_STATS */
-#if defined(_64BIT) && (defined(linux) || defined(__APPLE__))
-} __attribute__((packed));
-#else
-};
-#endif
+} STATS_PACKED_ATTR;
+STATS_PACK_END
 
 #define ST_MAPMODE      0x001
 #define ST_NAMEMODE     0x002

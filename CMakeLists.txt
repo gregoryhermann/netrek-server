@@ -1,5 +1,5 @@
 ### Required cmake version
-CMAKE_MINIMUM_REQUIRED(VERSION 2.4.0)
+CMAKE_MINIMUM_REQUIRED(VERSION 3.21)
 
 ### Pretty colors!
 SET(CMAKE_COLOR_MAKEFILE ON)
@@ -22,6 +22,15 @@ set(CMAKE_INCLUDE_DIRECTORIES_PROJECT_BEFORE ON)
 
 project(netrek-server C)
 set(VERSION "2.16")
+
+OPTION(NETREK_WIN32_FULL "on Windows, try to build the whole server" OFF)
+if(MSVC)
+  set(CMAKE_C_STANDARD 17)
+  add_compile_options(/W3 /utf-8)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN)
+  # stand-ins for the Unix headers that the server includes
+  include_directories(${PROJECT_SOURCE_DIR}/include/win32)
+endif()
 
 ### Command line options
 
@@ -172,6 +181,7 @@ IF (RSA)
 	MESSAGE (STATUS "Building with RSA components active")
 ENDIF (RSA)
 
+IF (NOT WIN32)
 ADD_DEFINITIONS(
 	"-DSERVER"				# Required
 	"-DSVERS"				# Required
@@ -184,6 +194,7 @@ ADD_DEFINITIONS(
 	"-DPRETSERVER"
 #    ${ZLIB_DEFINITIONS}
 )
+ENDIF (NOT WIN32)
 
 INCLUDE_DIRECTORIES (
 #    ${ZLIB_INCLUDE_DIR}
@@ -191,7 +202,22 @@ INCLUDE_DIRECTORIES (
 
 message(STATUS "Version: ${VERSION}")
 
-CONFIGURE_FILE (${CMAKE_CURRENT_SOURCE_DIR}/config.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config.h)
+IF (WIN32)
+	INCLUDE (cmake/NetrekConfig.cmake)
+ELSE (WIN32)
+	CONFIGURE_FILE (${CMAKE_CURRENT_SOURCE_DIR}/config.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config.h)
+ENDIF (WIN32)
+
+### Tests of the parts that every port depends on
+ENABLE_TESTING ()
+ADD_SUBDIRECTORY (tests/unit)
+
+### The rest is not ported to Windows yet
+IF (WIN32 AND NOT NETREK_WIN32_FULL)
+	MESSAGE (STATUS "Windows: building the portability tests only, "
+		"set NETREK_WIN32_FULL to try the server")
+	RETURN ()
+ENDIF ()
 
 # do_library do_server rules
 ADD_SUBDIRECTORY (ntserv)
