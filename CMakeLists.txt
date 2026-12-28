@@ -23,7 +23,7 @@ set(CMAKE_INCLUDE_DIRECTORIES_PROJECT_BEFORE ON)
 project(netrek-server C)
 set(VERSION "2.16")
 
-OPTION(NETREK_WIN32_FULL "on Windows, try to build the whole server" OFF)
+OPTION(NETREK_WIN32_FULL "on Windows, build the whole server and not only the tests" ON)
 if(MSVC)
   set(CMAKE_C_STANDARD 17)
   add_compile_options(/W3 /utf-8)
@@ -213,16 +213,18 @@ ENDIF (WIN32)
 IF (WIN32)
 	ADD_SUBDIRECTORY (win32)
 	LINK_LIBRARIES (win32compat)
+	# not separate libraries here, and only programs left out need curses
+	SET (MATH_LIBRARIES "")
+	SET (CURSES_LIBRARY "")
 ENDIF (WIN32)
 
 ### Tests of the parts that every port depends on
 ENABLE_TESTING ()
 ADD_SUBDIRECTORY (tests/unit)
 
-### The rest is not ported to Windows yet
 IF (WIN32 AND NOT NETREK_WIN32_FULL)
 	MESSAGE (STATUS "Windows: building the portability tests only, "
-		"set NETREK_WIN32_FULL to try the server")
+		"set NETREK_WIN32_FULL to build the server")
 	RETURN ()
 ENDIF ()
 
@@ -251,7 +253,9 @@ ENDIF(RSA)
 ADD_SUBDIRECTORY (keycomp)
 
 # do_xsg?
+IF (NOT WIN32) # needs X11
 ADD_SUBDIRECTORY (xsg)
+ENDIF (NOT WIN32)
 
 # do_pledit
 ADD_SUBDIRECTORY (pledit)

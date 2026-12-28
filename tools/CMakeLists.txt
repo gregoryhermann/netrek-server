@@ -106,11 +106,13 @@ FOREACH (tool ${TOOLS})
 ENDFOREACH(tool)
 
 ### showgalaxy needs a little bit more LIBs and linker help
+IF (NOT WIN32) # needs curses
 ADD_EXECUTABLE (showgalaxy showgalaxy.c)
 TARGET_LINK_LIBRARIES (showgalaxy 
 	netrek
 	${CURSES_LIBRARY}
 )
+ENDIF (NOT WIN32)
 
 ### ltd_dump_html needs a little bit more LIBs and linker help
 ADD_EXECUTABLE (ltd_dump_html ltd_dump_html.c)

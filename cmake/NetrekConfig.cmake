@@ -17,6 +17,8 @@ macro(netrek_define name value)
     "#define ${name} ${value}\n" config_text "${config_text}")
 endmacro()
 
+# find the stand-ins too
+set(CMAKE_REQUIRED_INCLUDES ${PROJECT_SOURCE_DIR}/include/win32)
 foreach(header ${header_checks})
   string(MAKE_C_IDENTIFIER "HAVE_${header}" var)
   string(TOUPPER ${var} var)
@@ -25,6 +27,8 @@ foreach(header ${header_checks})
     netrek_define(${var} 1)
   endif()
 endforeach()
+
+unset(CMAKE_REQUIRED_INCLUDES)
 
 foreach(function ${function_checks})
   string(TOUPPER "HAVE_${function}" var)
@@ -37,6 +41,11 @@ endforeach()
 check_type_size(long SIZEOF_LONG)
 netrek_define(SIZEOF_LONG ${SIZEOF_LONG})
 netrek_define(NEED_SYS_TIME_H 1)
+netrek_define(HAVE_USLEEP 1) # in win32/process.c
+
+# No gdbm, so search the player database without an index.  Provisional:
+# remove this line to use the index.
+string(REPLACE "#define PLAYER_INDEX" "#undef PLAYER_INDEX" config_text "${config_text}")
 
 foreach(dir BINDIR LIBDIR SYSCONFDIR LOCALSTATEDIR)
   string(REGEX REPLACE "#define[ \t]+${dir}[ \t]+[^\r\n]*\r?\n"
