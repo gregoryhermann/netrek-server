@@ -272,7 +272,7 @@ int main(int argc, char **argv)
     while (alive && now() - start < 30)
       if (!listen_for(0.1)) break;
     printf("player: ship gone %.1f s after we asked to quit\n", now() - start);
-    if (argc > 5) listen_for(5); /* until it has exploded, and is saved */
+    if (argc > 5) listen_for(15); /* until its torpedoes end, and it is saved */
     command(CP_BYE, 0);
   }
   close(sock);
