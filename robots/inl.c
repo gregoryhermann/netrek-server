@@ -1419,6 +1419,7 @@ void start_countdown()
 int start_tourney()
 {
   struct timeval tv;
+  time_t started;
   struct tm *tp;
   char *ap;
   char tmp[MSG_LEN];
@@ -1438,7 +1439,8 @@ int start_tourney()
 
   fprintf(inl_log, "TIME: Game started at %d seconds\n", (int) tv.tv_sec);
 
-  tp = localtime (&tv.tv_sec);
+  started = tv.tv_sec;          /* tv_sec may be shorter than time_t */
+  tp = localtime (&started);
   ap = asctime (tp);
 
   strncpy (tmp, ap + 4, 15);
