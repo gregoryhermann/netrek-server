@@ -181,12 +181,16 @@ static void restart_handler(int signum)
     @param script the name of the script. */
 static void fork_script(char *script)
 {
+#ifdef _WIN32
+  if (win32_spawnl(WIN32_SEARCH, script, script, NULL) == -1) perror(script);
+#else
   if (fork() == 0) {
     alarm_prevent_inheritance();
     execlp(script, script, NULL);
     perror(script);
     _exit(1);
   }
+#endif
 }
 
 /*! @brief Main function.
@@ -364,7 +368,23 @@ int main(int argc, char **argv)
         if (sig_restart) {
             ERROR(1,("daemon: pid %d received SIGHUP for restart, "
                      "exec'ing\n", getpid()));
+#ifdef _WIN32
+            /* The new daemon has another process id.  Stay until it is
+               ready, as shared memory goes with the last process using it.
+               Then it sends SIGUSR1, which ends this one. */
+            signal(SIGUSR1, SIG_DFL);
+            context->daemon = 0;
+            x = win32_spawnl(0, Daemon, "netrek-daemon", "--restart", "--tell",
+                             NULL);
+            if (x != -1) {
+                context->daemon = x;
+                while (waitpid(x, NULL, 0) != x && errno != ECHILD) ;
+            }
+            context->daemon = getpid();
+            signal(SIGUSR1, exitDaemon);
+#else
             execl(Daemon, "netrek-daemon", "--restart", NULL);
+#endif
             perror(Daemon);
             ERROR(1,("daemon: pid %d gave up on restart\n", getpid()));
             sig_restart = 0;
@@ -4224,6 +4244,9 @@ static void rescue(int team, int target)
     u_int argc = 0;
     int pid;
 
+#ifdef _WIN32
+    {
+#else
     if ((pid = fork()) == 0) {
         if (!opt_debug) {
             (void) close(0);
@@ -4231,6 +4254,7 @@ static void rescue(int team, int target)
             (void) close(2);
         }
         alarm_prevent_inheritance();
+#endif
         argv[argc++] = "robot";
         switch (team) {
           case FED:
@@ -4265,11 +4289,18 @@ static void rescue(int team, int target)
         if (opt_debug)
                 argv[argc++] =  "-d";
         argv[argc] = (char *) 0;
+#ifdef _WIN32
+    }
+    pid = win32_spawn(opt_debug ? 0 : WIN32_QUIET, Robot, argv);
+    if (pid == -1) {
+        perror(Robot);
+#else
         execv(Robot, argv);
         perror("execv(Robot)");
         fflush(stderr);
         _exit(1);                /* NBT exit just in case a robot couldn't
                                     be started                              */
+#endif
     } else {
         ERROR(8,( "daemon: forked rescue robot pid %d\n", pid));
     }
@@ -4513,6 +4544,29 @@ static void displayBest(FILE *conqfile, int team, int type)
 
 static void fork_robot(int robot)
 {
+#ifdef _WIN32
+   char *path = NULL, *name = NULL;
+
+   switch (robot) {
+#ifdef PRETSERVER
+     case PRET_ROBOT: path = PreT; name = "pret"; break;
+#endif
+#ifdef DOGFIGHT
+     case MARS_ROBOT: path = Mars; name = "mars"; break;
+#endif
+     case PUCK_ROBOT: path = Puck; name = "puck"; break;
+     case INL_ROBOT: path = Inl; name = "inl"; break;
+   }
+   manager_pid = 0;
+   if (path == NULL) {
+      ERROR(1,("daemon: unknown robot: %d\n", robot ));
+      return;
+   }
+   manager_pid = win32_spawnl(0, path, name, (char *) NULL);
+   if (manager_pid == -1) {
+      perror(path);
+      manager_pid = 0;
+#else
    if ((manager_pid = fork()) == 0) {
       alarm_prevent_inheritance();
       switch (robot) {
@@ -4552,6 +4606,7 @@ static void fork_robot(int robot)
         default: ERROR(1,("daemon: unknown robot: %d\n", robot ));
       }
       _exit(1);
+#endif
    } else {
       ERROR(8,( "daemon: forked game manager pid %d\n", manager_pid));
    }
