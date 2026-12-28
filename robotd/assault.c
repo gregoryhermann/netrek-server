@@ -90,10 +90,10 @@ static int risk_res_death(struct planet *pl)
    static int found_hw = 0;
    if(!found_hw) {
       extern struct planet *team_planet(int);
-      hw[0] = (team_planet(FED)?:&planets[0])->pl_no;
-      hw[1] = (team_planet(ROM)?:&planets[0])->pl_no;
-      hw[2] = (team_planet(KLI)?:&planets[0])->pl_no;
-      hw[3] = (team_planet(ORI)?:&planets[0])->pl_no;
+      hw[0] = (team_planet(FED)?team_planet(FED):&planets[0])->pl_no;
+      hw[1] = (team_planet(ROM)?team_planet(ROM):&planets[0])->pl_no;
+      hw[2] = (team_planet(KLI)?team_planet(KLI):&planets[0])->pl_no;
+      hw[3] = (team_planet(ORI)?team_planet(ORI):&planets[0])->pl_no;
       found_hw = 1;
       mfprintf(stderr, "planets at %d %d %d %d\n", hw[0], hw[1], hw[2], hw[3]);
    }
